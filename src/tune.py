@@ -12,8 +12,9 @@ checked by grading, with the old and the new profile side by side:
   - papers the feed recently rejected: do they stay rejected? This is the check that
     catches a change that would flood the daily list.
 
-The new profile is written only when that last check holds (the list would not grow
-by more than about half), or with --apply-anyway. Everything is reported on the run's
+The new profile is written only when the daily list would neither grow by more than
+about half nor lose more than a quarter of the recently listed papers the reader did not
+object to, or with --apply-anyway. Everything is reported on the run's
 summary page. Cost: one Claude Opus call and about 450 gradings, well under a dollar.
 """
 from __future__ import annotations
@@ -94,6 +95,10 @@ def history() -> dict[str, tuple[str, str]]:
             if doi:
                 out[doi.lower()] = (parts[0], parts[1])
     return out
+
+
+def doi_url(p: dict) -> str:
+    return f"https://doi.org/{p['doi']}" if p.get("doi") else p["url"]
 
 
 def with_abstract(rows: list[dict]) -> list[dict]:
@@ -186,7 +191,7 @@ def main() -> None:
     ap.add_argument("--unwanted", default="", help="DOIs or links of papers that should not have been listed")
     ap.add_argument("--missed", default="", help="DOIs or links of papers that should have been listed")
     ap.add_argument("--note", default="", help="why, in a sentence or two")
-    ap.add_argument("--apply-anyway", action="store_true", help="write the new profile even if the list would grow")
+    ap.add_argument("--apply-anyway", action="store_true", help="write the new profile even if a check fails")
     args = ap.parse_args()
 
     from setup import example_papers
@@ -224,7 +229,11 @@ def main() -> None:
     grew = listed(g_new, rejected) - listed(g_old, rejected)
     extra = grew / max(len(rejected), 1) * per_day
     floods = grew >= 3 and extra > max(1.0, listed_day / 2)     # under 3 papers is within grading noise
-    apply = not floods or args.apply_anyway
+    named = {p["url"] for p in unwanted}
+    others = [p for p in kept if p["url"] not in named and doi_url(p) not in named]
+    lost = listed(g_old, others) - listed(g_new, others)
+    shrinks = lost >= 3 and lost > listed(g_old, others) / 4
+    apply = not (floods or shrinks) or args.apply_anyway
 
     def row(p: dict, want: str) -> str:
         a, b = g_old.get(p["url"], "?"), g_new.get(p["url"], "?")
@@ -251,12 +260,16 @@ def main() -> None:
     ]
     if apply:
         profile_path.write_text(new)
-        lines.append("**The new profile is saved.** To go back, run Tune with *undo* ticked."
-                     + (" It was saved although the list may grow, because *apply anyway* was ticked."
-                        if floods else ""))
+        lines.append("**The new profile is saved.** To go back, use *Undo the last tune*."
+                     + (" It was saved despite the checks above, because you asked to save it anyway."
+                        if floods or shrinks else ""))
+    elif floods:
+        lines.append("**Not saved: the new profile would let in too many papers.** Send narrower feedback, "
+                     "or apply again and tick the option to save it anyway.")
     else:
-        lines.append("**Not saved: the new profile would let in too many papers.** Narrow the note or the "
-                     "missed papers and run Tune again, or tick *apply anyway*.")
+        lines.append(f"**Not saved: the new profile would drop {lost} of the papers recently listed that you did "
+                     "not object to.** Say what you still want in a note, or apply again and tick the option to "
+                     "save it anyway.")
     lines += ["", f"This run cost about ${prop['_cost'] + len(everyone) * 2 * 0.0002:.2f}.", ""]
     lines += ["<details><summary>New profile</summary>", "", "```markdown", new, "```", "</details>", ""]
     report = "\n".join(lines)

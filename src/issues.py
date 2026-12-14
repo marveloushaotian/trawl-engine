@@ -223,10 +223,12 @@ def do_apply(n: str | None, f: dict[str, str]) -> None:
     for m, _, _ in fb:
         if rc != 0:
             continue                                   # a failed run leaves the feedback waiting
-        comment(m, f"Applied in {where}." if applied else
-                f"Not applied: the change would have let in too many papers ({where}). "
-                "Send narrower feedback, or use Apply my feedback with *save anyway*.")
-        close(m, "completed" if applied else "not planned")
+        if applied:
+            comment(m, f"Applied in {where}.")
+            close(m)
+        else:
+            comment(m, f"Not applied yet: the change failed a check ({where}). This stays open and is tried again "
+                       "with the next feedback; close it to drop it.")
 
 
 def do_journals(n: str, f: dict[str, str]) -> None:
