@@ -10,6 +10,10 @@ on:
         description: "A paragraph about your research"
         type: string
         required: true
+      examples:
+        description: "DOIs of papers you would always want to read, separated by spaces or commas"
+        type: string
+        default: ""
       title:
         type: string
         default: ""
@@ -63,6 +67,7 @@ jobs:
           NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
           DESCRIPTION: ${{ inputs.description }}
           FEED_TITLE: ${{ inputs.title }}
+          EXAMPLES: ${{ inputs.examples }}
           FEED_LANGUAGE: ${{ inputs.language }}
           FEED_TIMEZONE: ${{ inputs.timezone }}
         run: |
@@ -71,7 +76,8 @@ jobs:
             exit 1
           fi
           printf '%s' "$DESCRIPTION" > /tmp/description.txt
-          python "$ENGINE/src/setup.py" --description-file /tmp/description.txt \
+          printf '%s' "$EXAMPLES" > /tmp/examples.txt
+          python "$ENGINE/src/setup.py" --description-file /tmp/description.txt --examples-file /tmp/examples.txt \
             --title "$FEED_TITLE" --language "$FEED_LANGUAGE" \
             --timezone "$FEED_TIMEZONE" $([ "${{ inputs.overwrite }}" = "true" ] && echo --overwrite)
       - name: Commit

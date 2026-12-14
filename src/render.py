@@ -6,9 +6,10 @@ import json
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from config import ROOT
+from config import ROOT, shown_grades
 
-GRADE = {"core": "**Core**", "high": "High"}
+GRADE = {"core": "**Core**", "high": "High", "medium": "Medium"}
+ORDER = {"core": 0, "high": 1, "medium": 2}
 
 
 def _zotero() -> set[str]:
@@ -64,6 +65,8 @@ def render(items: list[dict], runs: list[dict], cfg: dict, now: datetime) -> Non
 
     fd = cfg["feed"]
     head = table_head(fd["language"])
+    shown = shown_grades(cfg)
+    items = [it for it in items if it.get("grade") in shown]
     out = [
         f"# {fd['title']}",
         "",
@@ -81,7 +84,7 @@ def render(items: list[dict], runs: list[dict], cfg: dict, now: datetime) -> Non
             continue
         out += [f"## {iso} ({d:%a})", ""]
         if run:
-            out += [f"Screened {run['screened']} · selected {run['picked']}", ""]
+            out += [f"Screened {run['screened']} · selected {len(day_items)}", ""]
         if not day_items:
             out += ["No matching papers.", ""]
             continue
@@ -100,7 +103,7 @@ def table_head(language: str) -> list[str]:
 
 
 def table_rows(items: list[dict]) -> list[str]:
-    items = sorted(items, key=lambda it: (it.get("grade") != "core", it.get("source", "")))
+    items = sorted(items, key=lambda it: (ORDER.get(it.get("grade"), 3), it.get("source", "")))
     return [f"| {GRADE.get(it.get('grade'), '')} | {paper_cell(it)} | {source_cell(it)} "
             f"| {cell((it.get('date') or '')[:10])} "
             f"| {cell(it.get('takeaway', ''))} | {cell(it.get('reason', ''))} |" for it in items]

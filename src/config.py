@@ -33,6 +33,19 @@ def load_cfg() -> dict:
     return cfg
 
 
+GRADES = ("core", "high", "medium")
+
+
+def shown_grades(cfg: dict) -> list[str]:
+    """The grades a feed lists, from `show` in sources.yaml; Core and High unless it says otherwise.
+
+    Core and High are always graded and kept; `show` only decides what is listed, so it
+    can be changed back and forth. Medium is graded only while `show` includes it.
+    """
+    show = [g for g in (cfg.get("show") or ["core", "high"]) if g in GRADES]
+    return show or ["core", "high"]
+
+
 def language_text() -> dict:
     """The feed's own wording for its language (config/language.yaml), or {} to use the engine's English."""
     f = ROOT / "config" / "language.yaml"

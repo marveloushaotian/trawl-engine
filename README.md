@@ -65,6 +65,7 @@ window_days: 3        # look back this many days
 max_age_days: 60      # skip papers published longer ago than this
 max_candidates: 900   # cap on abstracts graded per run
 keep_days: 14         # days shown in README
+show: [core, high]    # grades listed: core, high, medium (medium is graded only while listed)
 
 models:
   screen: claude-haiku-5-5    # grades every abstract

@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from config import ROOT, is_placeholder, load_cfg  # noqa: E402
+from config import ROOT, is_placeholder, load_cfg, shown_grades  # noqa: E402
 
 DATA = ROOT / "data"
 SCREENED = DATA / "screened.tsv"   # keys already graded (kept a few days, avoids paying twice)
@@ -183,7 +183,8 @@ def main() -> None:
     fresh = fresh[: cfg["max_candidates"]]
 
     profile = (ROOT / "config/profile.md").read_text()
-    picked = screen(fresh, profile, cfg["models"], language=cfg["feed"]["language"])
+    picked = screen(fresh, profile, cfg["models"], language=cfg["feed"]["language"],
+                    medium="medium" in shown_grades(cfg))
 
     # audit trail of the latest run: every screened paper with both grades (overwritten each run)
     AUDIT = DATA / "last_run.tsv"

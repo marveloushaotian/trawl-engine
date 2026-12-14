@@ -91,6 +91,11 @@ concrete. Use these sections:
      judge a paper by its finding, not by its sample or organism alone; preprints and
      journal articles are judged alike.
 Do not invent facts about the person beyond the description; where it is silent, stay general.
+When the researcher lists example papers they would always want to read, they are the
+best evidence of what Core means: shape the research lines and the Core definition so
+that every one of them would be graded Core, and name them (title and a few words on
+why) as Core examples in the profile. Do not widen the profile beyond what the
+description and the examples together support.
 
 biorxiv_categories: the bioRxiv categories where most new preprints are worth grading
 (every new preprint in them is graded, so pick only the core ones; usually 2-6).
@@ -126,7 +131,28 @@ def _summary(text: str) -> None:
             f.write(text + "\n")
 
 
-def draft(description: str) -> dict:
+def example_papers(text: str) -> tuple[list[dict], list[str]]:
+    """Title and abstract for each DOI in text; DOIs that cannot be found are returned apart."""
+    from evaluate import abstract_for, strip_tags
+    from fetch import _get
+
+    found, missing = [], []
+    for doi in dict.fromkeys(m.rstrip(".,;)") for m in re.findall(r"10\.\d{4,9}/\S+", text)):
+        try:
+            m = _get(f"https://api.crossref.org/works/{doi}", tries=2).json()["message"]
+            title = strip_tags((m.get("title") or [""])[0])
+        except Exception:
+            title = ""
+        if not title:
+            missing.append(doi)
+            continue
+        abstract, journal = abstract_for(doi)
+        found.append({"doi": doi, "title": title, "journal": journal, "abstract": abstract[:2500]})
+        time.sleep(0.4)
+    return found, missing
+
+
+def draft(description: str, examples: list[dict] | None = None) -> dict:
     import anthropic
 
     client = anthropic.Anthropic()
@@ -138,7 +164,10 @@ def draft(description: str) -> dict:
         output_config={"effort": "high",
                        "format": {"type": "json_schema", "schema": SCHEMA}},
         system=INSTRUCTIONS,
-        messages=[{"role": "user", "content": f"<description>\n{description}\n</description>"}],
+        messages=[{"role": "user", "content": f"<description>\n{description}\n</description>"
+                   + "".join(f"\n\n<example_paper doi=\"{e['doi']}\">\nTitle: {e['title']}\n"
+                             f"Journal: {e['journal']}\nAbstract: {e['abstract'] or '(none)'}\n</example_paper>"
+                             for e in examples or [])}],
     ) as stream:
         msg = stream.get_final_message()
     if msg.stop_reason == "refusal":
@@ -265,7 +294,8 @@ def sources_yaml(d: dict, feed: dict, all_j: list[dict], filt_j: list[dict], kse
         "window_days: 3            # look back this many days (two days of buffer)\n"
         "max_age_days: 60          # skip papers published longer ago than this\n"
         "max_candidates: 900       # cap on abstracts graded per run (cost guard)\n"
-        "keep_days: 14             # days of results shown in README\n\n"
+        "keep_days: 14             # days of results shown in README\n"
+        "show: [core, high]        # grades listed; add medium for papers just below high\n\n"
         + dump({"models": {"screen": "claude-haiku-5-5", "write": "claude-sonnet-5-5"}}) + "\n"
         "# bioRxiv: every new preprint in these categories is graded; preprints in any other\n"
         "# category only when they hit keyword_sets. medRxiv: keyword_sets only.\n"
@@ -288,6 +318,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--description", help="a paragraph about your research; - reads stdin")
     ap.add_argument("--description-file", type=Path)
+    ap.add_argument("--examples", default="", help="DOIs of papers you would always want to read")
+    ap.add_argument("--examples-file", type=Path)
     ap.add_argument("--title", default="", help="feed title; blank = Claude's suggestion")
     ap.add_argument("--language", default="en", help="en, or a language name (Finnish, Chinese) for the written lines")
     ap.add_argument("--timezone", default="UTC", help="IANA name, e.g. Europe/Helsinki")
@@ -308,8 +340,13 @@ def main() -> None:
     if profile_path.exists() and PLACEHOLDER not in profile_path.read_text() and not args.overwrite:
         sys.exit("config/profile.md is already set up. Run Set up with overwrite to replace it.")
 
+    ex_text = args.examples_file.read_text() if args.examples_file else args.examples
+    examples, ex_missing = example_papers(ex_text) if ex_text.strip() else ([], [])
+    if examples:
+        print(f"Example papers: {len(examples)} found", flush=True)
+
     print("Drafting the profile with Claude ...", flush=True)
-    d = draft(text.strip())
+    d = draft(text.strip(), examples)
 
     resolved, missing = {"all": [], "filtered": []}, []
     for group, key in (("all", "journals_all"), ("filtered", "journals_filtered")):
@@ -349,6 +386,10 @@ def main() -> None:
         f"- journals, topic-filtered: {len(resolved['filtered'])}",
         f"- keyword sets: {len(ksets)}",
     ]
+    if examples:
+        lines.append(f"- example papers used as Core examples: {len(examples)}")
+    if ex_missing:
+        lines.append(f"- example DOIs not found, left out: {', '.join(ex_missing)}")
     if missing:
         lines.append(f"- not found in Crossref, left out: {', '.join(missing)}")
     if filt_ok is None:

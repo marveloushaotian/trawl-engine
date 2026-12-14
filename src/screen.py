@@ -51,6 +51,8 @@ TEXT = {
         "stage1": ("Grade each paper against the criteria above: core / high / maybe / low. Most should be low. "
                    "Mark maybe when unsure but it could be core or high (a stronger model will check it); "
                    "when there is only a title and no abstract, mark maybe if it looks relevant.\n\n"),
+        "medium": ("Besides core and high, there is a third grade, medium: a paper that falls short of "
+                   "high but that this reader would still want to glance at. Use low for the rest.\n\n"),
         "stage2": ("This paper passed the first screen. Set the final grade strictly by the criteria (mark low "
                    "if it falls short; fewer and better is the rule), then write in {language} the most important "
                    "finding and why it matters or what to do next. Use only the abstract and do not invent numbers "
@@ -66,14 +68,15 @@ def _text(language: str) -> dict[str, str]:
     return {k: str(own.get(k, v)).replace("{language}", name) for k, v in TEXT["en"].items()}
 
 
-def _write_tool(t: dict[str, str]) -> dict:
+def _write_tool(t: dict[str, str], medium: bool = False) -> dict:
     return {
         "name": "record_entry",
         "description": t["write_tool"],
         "input_schema": {
             "type": "object",
             "properties": {
-                "grade": {"type": "string", "enum": ["core", "high", "low"]},
+                "grade": {"type": "string",
+                          "enum": ["core", "high", "medium", "low"] if medium else ["core", "high", "low"]},
                 "takeaway": {"type": "string", "description": t["takeaway"]},
                 "reason": {"type": "string", "description": t["reason"]},
             },
@@ -147,13 +150,16 @@ def stage1(papers: list[dict], profile: str, model: str, batch: int = 20, worker
     return grades
 
 
-def stage2(paper: dict, profile: str, model: str, language: str = "en") -> dict:
+def stage2(paper: dict, profile: str, model: str, language: str = "en", medium: bool = False) -> dict:
     t = _text(language)
-    out = _call(model, 600, profile, _write_tool(t), t["stage2"] + _paper_block("0", paper, t), t)
+    prompt = (t["medium"] if medium else "") + t["stage2"] + _paper_block("0", paper, t)
+    out = _call(model, 600, profile, _write_tool(t, medium), prompt, t)
     return out or {"grade": "low", "takeaway": "", "reason": ""}
 
 
-def screen(papers: list[dict], profile: str, models: dict, workers: int = 1, language: str = "en") -> list[dict]:
+def screen(papers: list[dict], profile: str, models: dict, workers: int = 1, language: str = "en",
+           medium: bool = False) -> list[dict]:
+    """Papers graded core or high (and medium, when the feed lists it), with their two written lines."""
     if not papers:
         return []
     g = stage1(papers, profile, models["screen"], workers=workers, language=language)
@@ -168,14 +174,16 @@ def screen(papers: list[dict], profile: str, models: dict, workers: int = 1, lan
     picked = [p for p in papers if p["stage1"] in ("core", "high", "maybe", "error")]
     print(f"stage1: {len(papers)} screened, {len(picked)} passed to stage 2")
 
+    keep = ("core", "high", "medium") if medium else ("core", "high")
+
     def two(p: dict) -> dict | None:
         try:
-            r = stage2(p, profile, models["write"], language)
+            r = stage2(p, profile, models["write"], language, medium)
         except Exception as e:
             print(f"stage2 failed for {p.get('doi')}: {type(e).__name__}: {e}")
             return None
         p["final"] = r.get("grade", "low")
-        return {**p, **r} if p["final"] in ("core", "high") else None
+        return {**p, **r} if p["final"] in keep else None
 
     with ThreadPoolExecutor(max_workers=workers) as ex:
         return [r for r in ex.map(two, picked) if r]

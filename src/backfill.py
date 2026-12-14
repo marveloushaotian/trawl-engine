@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from config import ROOT, is_placeholder, load_cfg  # noqa: E402
+from config import ROOT, is_placeholder, load_cfg, shown_grades  # noqa: E402
 
 import archive as arch  # noqa: E402
 from fetch import fetch_all  # noqa: E402
@@ -55,7 +55,8 @@ def screen_range(cfg: dict, profile: str, start: date, end: date, workers: int) 
              and p["url"].strip() not in seen and norm_title(p["title"]) not in seen]
     print(f"candidates {len(cands)}, to screen {len(fresh)}", flush=True)
 
-    picked = screen(fresh, profile, cfg["models"], workers=workers, language=cfg["feed"]["language"])
+    picked = screen(fresh, profile, cfg["models"], workers=workers, language=cfg["feed"]["language"],
+                    medium="medium" in shown_grades(cfg))
     rows = [[p.get("stage1", ""), p.get("final", ""), p["source"], (p.get("date") or "")[:10],
              p["title"].replace("\t", " ")[:200], p["url"]]
             for p in sorted(fresh, key=lambda x: (x.get("stage1", ""), x.get("final", ""), x.get("date") or ""))]

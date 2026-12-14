@@ -14,7 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from config import ROOT, feed  # noqa: E402
+from config import ROOT, load_cfg, shown_grades  # noqa: E402
 
 ADATA = ROOT / "data" / "archive"
 ADIR = ROOT / "archive"
@@ -181,15 +181,18 @@ def rebuild(today: date | None = None) -> list[str]:
     from render import ZOTERO, in_zotero, table_head, table_rows
 
     today = today or date.today()
-    fd = feed()
+    cfg = load_cfg()
+    fd = cfg["feed"]
+    shown = shown_grades(cfg)
     head = table_head(fd["language"])
     ADIR.mkdir(exist_ok=True)
-    by_month = {m: load_month(m)["items"] for m in months_on_disk()}
+    by_month = {m: [it for it in load_month(m)["items"] if it.get("grade") in shown]
+                for m in months_on_disk()}
 
     written = []
     for month in sorted(by_month, reverse=True):
         items = by_month[month]
-        n_core = sum(it.get("grade") == "core" for it in items)
+        counts = ", ".join(f"{sum(it.get('grade') == g for it in items)} {g.capitalize()}" for g in shown)
         n_zot = sum(in_zotero(it) for it in items)
         if month == "unknown":
             label, note = "undated papers", ""
@@ -203,7 +206,7 @@ def rebuild(today: date | None = None) -> list[str]:
         zot = f" · {n_zot} already in Zotero." if ZOTERO else "."
         out = [f"# {fd['title']} archive: {label}", "",
                f"Screened {screened_count(month)} · selected {len(items)} "
-               f"({n_core} Core, {len(items) - n_core} High){zot}"
+               f"({counts}){zot}"
                f"{note} Grouped by publication date, newest first.", ""]
         by_day: dict[str, list[dict]] = {}
         for it in items:
