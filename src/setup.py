@@ -289,7 +289,7 @@ def main() -> None:
     ap.add_argument("--description", help="a paragraph about your research; - reads stdin")
     ap.add_argument("--description-file", type=Path)
     ap.add_argument("--title", default="", help="feed title; blank = Claude's suggestion")
-    ap.add_argument("--language", default="en", help="zh, en, or a language name for the written lines")
+    ap.add_argument("--language", default="en", help="en, or a language name (Finnish, Chinese) for the written lines")
     ap.add_argument("--timezone", default="UTC", help="IANA name, e.g. Europe/Helsinki")
     ap.add_argument("--overwrite", action="store_true", help="replace a profile that is not the placeholder")
     args = ap.parse_args()

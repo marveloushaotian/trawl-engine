@@ -92,11 +92,9 @@ def render(items: list[dict], runs: list[dict], cfg: dict, now: datetime) -> Non
     (ROOT / "README.md").write_text("\n".join(out))
 
 
-COLUMNS = {"zh": ("最重要的结论", "相关理由"), "en": ("Key finding", "Why it matters")}
-
-
 def table_head(language: str) -> list[str]:
-    finding, why = COLUMNS.get(language, COLUMNS["en"])
+    from config import language_text
+    finding, why = language_text().get("columns") or ("Key finding", "Why it matters")
     return [f"| Grade | Paper | Source | Published | {finding} | {why} |",
             "|---|---|---|---|---|---|"]
 

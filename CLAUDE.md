@@ -41,11 +41,15 @@ A feed holds `config/profile.md`, `config/sources.yaml`, `data/`, `archive/`,
 - Selection criteria live only in a feed's `config/profile.md`. Nothing here
   names a field, a journal or a person. The instructions in `screen.py` say what
   to return, not what to select.
-- `screen.TEXT` holds those instructions in `zh` and `en`. They carry the same
-  instructions; the `zh` text is the one Haotian's feed has been graded with since
-  it began, so changing it changes his grades: evaluate it on his feed first.
-  Any other `feed.language` uses the `en` text and asks for the two written lines
-  in that language.
+- `screen.TEXT` holds those instructions, in English. A feed whose
+  `config/language.yaml` gives the same keys in its own language uses those
+  instead, along with its two column headers; any other `feed.language` uses the
+  English text and asks for the two written lines in that language. Haotian's feed
+  keeps its Chinese wording there, so changing that wording is a change to his
+  feed, evaluated there.
+- Everything in this repository and in `trawl-feed-template` is in English: they
+  are shared with international colleagues. A feed's own language lives only in
+  that feed.
 - Every feed calls `@main`, so a push here reaches every feed at its next run.
   Check a change against a feed (`TRAWL_HOME=<feed> python src/run.py
   --render-only`, and a `dry_run` dispatch) before pushing.

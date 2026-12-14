@@ -18,7 +18,7 @@ FEED_DEFAULTS = {
     "title": "trawl",
     "description": "New papers screened daily against config/profile.md.",
     "timezone": "UTC",       # the feed's day starts at midnight here
-    "language": "en",        # zh, en, or any language name for the written lines
+    "language": "en",        # en, or a language name (Finnish, Chinese) for the written lines
 }
 
 
@@ -31,6 +31,15 @@ def load_cfg() -> dict:
     cfg = yaml.safe_load(f.read_text())
     cfg["feed"] = {**FEED_DEFAULTS, **(cfg.get("feed") or {})}
     return cfg
+
+
+def language_text() -> dict:
+    """The feed's own wording for its language (config/language.yaml), or {} to use the engine's English."""
+    f = ROOT / "config" / "language.yaml"
+    if not f.exists():
+        return {}
+    import yaml
+    return yaml.safe_load(f.read_text()) or {}
 
 
 def is_placeholder() -> bool:

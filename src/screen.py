@@ -5,9 +5,8 @@ Stage 2 (stronger model): for core/high only, confirm the grade and write the
 takeaway and reason shown in the list, in the feed's language.
 
 The grading rules live in config/profile.md. The instructions below only say what
-to return. Their Chinese and English forms carry the same instructions; a feed in
-any other language uses the English form and asks for the written lines in that
-language.
+to return. A feed in another language either uses them as they are, asking for the
+written lines in that language, or says them itself in config/language.yaml (same keys).
 """
 from __future__ import annotations
 
@@ -15,6 +14,8 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 
 import anthropic
+
+from config import language_text
 
 client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY
 
@@ -41,19 +42,6 @@ GRADE_TOOL = {
 }
 
 TEXT = {
-    "zh": {
-        "write_tool": "Record the final grade and the Chinese text for one paper.",
-        "takeaway": "最重要的结论，中文，一句话，40 字以内，保留英文术语",
-        "reason": "与他研究的关系或下一步，中文，一句话，40 字以内",
-        "no_abstract": "（暂无摘要，只能根据标题判断）",
-        "tool_only": "\n\n请只通过调用 {tool} 工具作答。",
-        "stage1": ("按上面的标准给每篇论文定级：core / high / maybe / low。大多数应为 low。"
-                   "拿不准、但有可能是 core 或 high 的标 maybe（会交给更强的模型复核）；"
-                   "只有标题、没有摘要时，看起来相关就标 maybe。\n\n"),
-        "stage2": ("这篇论文通过了初筛。请严格按标准定最终等级（不够格就标 low，宁缺毋滥），"
-                   "然后用中文写“最重要的结论”和“相关理由或下一步”。只依据摘要，不要编造摘要里没有的数字；"
-                   "没有摘要时，结论写“暂无摘要，按标题判断：……”。\n\n"),
-    },
     "en": {
         "write_tool": "Record the final grade and the {language} text for one paper.",
         "takeaway": "The single most important finding, in {language}, one sentence of at most 25 words, technical terms kept as they are",
@@ -73,11 +61,9 @@ TEXT = {
 
 
 def _text(language: str) -> dict[str, str]:
-    if language in TEXT:
-        base, name = TEXT[language], "English"
-    else:
-        base, name = TEXT["en"], language
-    return {k: v.replace("{language}", name) for k, v in base.items()}
+    name = "English" if language.lower() in ("en", "english") else language
+    own = language_text()
+    return {k: str(own.get(k, v)).replace("{language}", name) for k, v in TEXT["en"].items()}
 
 
 def _write_tool(t: dict[str, str]) -> dict:

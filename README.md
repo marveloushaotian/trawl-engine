@@ -59,7 +59,7 @@ feed:
   title: My feed
   description: New papers on <your topic>, screened daily
   timezone: Europe/Helsinki   # when your day starts
-  language: en                # zh, en, or any language name for the two written lines
+  language: en                # en, or a language name (Finnish, Chinese) for the two written lines
 
 window_days: 3        # look back this many days
 max_age_days: 60      # skip papers published longer ago than this
@@ -77,6 +77,13 @@ topic_terms: [...]            # prefix match on title/abstract, for journals_fil
 topic_filter: "..."           # the same filter as a PubMed query
 keyword_sets: {...}           # searched across all of PubMed and medRxiv
 ```
+
+## `config/language.yaml` (optional)
+
+The instructions that tell Claude what to return are English. A feed in another
+language works without this file: the two written lines come out in that language.
+To word the instructions themselves in the feed's language, give the keys of
+`screen.TEXT["en"]` here, plus `columns: [<finding header>, <reason header>]`.
 
 ## Cost
 
