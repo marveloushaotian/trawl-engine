@@ -122,7 +122,7 @@ def main() -> None:
     args = ap.parse_args()
 
     if is_placeholder():
-        print("This feed is not set up yet: run the Set up workflow (Actions > Set up).")
+        print("This feed is not set up yet: open the Set up form (Issues > New issue > Set up).")
         return
     from render import render  # local import keeps --render-only light
 

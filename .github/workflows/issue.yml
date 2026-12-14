@@ -1,0 +1,92 @@
+name: trawl issue forms (reusable)
+
+# Acts on a feed's issue forms (set up, paper feedback, apply feedback, add journals,
+# settings, undo a tune, backfill) and answers in the issue. With mode "apply" it
+# applies all open paper feedback in one Tune (the weekly run). src/issues.py has the
+# details. Only issues from the owner or collaborators are acted on: each may spend the key.
+on:
+  workflow_call:
+    inputs:
+      mode:
+        description: "issue: act on the opened issue; apply: apply open paper feedback"
+        type: string
+        default: issue
+      git_name:
+        type: string
+        default: "github-actions[bot]"
+      git_email:
+        type: string
+        default: "41898282+github-actions[bot]@users.noreply.github.com"
+      engine_repository:
+        type: string
+        default: marveloushaotian/trawl-engine
+      engine_ref:
+        type: string
+        default: main
+
+jobs:
+  act:
+    if: ${{ inputs.mode == 'apply' || contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      first_run: ${{ steps.act.outputs.first_run }}
+      backfill_months: ${{ steps.act.outputs.backfill_months }}
+      backfill_replace: ${{ steps.act.outputs.backfill_replace }}
+    env:
+      TRAWL_HOME: ${{ github.workspace }}
+      ENGINE: ${{ github.workspace }}/.trawl-engine
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: "${{ github.ref_name }}"
+          fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ inputs.engine_repository }}
+          ref: ${{ inputs.engine_ref }}
+          path: .trawl-engine
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .trawl-engine/requirements.txt
+      - run: pip install -r "$ENGINE/requirements.txt"
+      - name: Act on the form
+        id: act
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
+          MODE: ${{ inputs.mode }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          AUTHOR_ASSOCIATION: ${{ github.event.issue.author_association }}
+          GIT_NAME: ${{ inputs.git_name }}
+          GIT_EMAIL: ${{ inputs.git_email }}
+        run: python "$ENGINE/src/issues.py"
+
+  first-run:
+    needs: act
+    if: ${{ needs.act.outputs.first_run == 'true' }}
+    uses: marveloushaotian/trawl-engine/.github/workflows/daily.yml@main
+    with:
+      window_days: "7"
+      git_name: ${{ inputs.git_name }}
+      git_email: ${{ inputs.git_email }}
+      engine_repository: ${{ inputs.engine_repository }}
+      engine_ref: ${{ inputs.engine_ref }}
+    secrets: inherit
+
+  backfill:
+    needs: act
+    if: ${{ needs.act.outputs.backfill_months != '' }}
+    uses: marveloushaotian/trawl-engine/.github/workflows/backfill.yml@main
+    with:
+      month: ${{ needs.act.outputs.backfill_months }}
+      replace: ${{ needs.act.outputs.backfill_replace == 'true' }}
+      git_name: ${{ inputs.git_name }}
+      git_email: ${{ inputs.git_email }}
+      engine_repository: ${{ inputs.engine_repository }}
+      engine_ref: ${{ inputs.engine_ref }}
+    secrets: inherit

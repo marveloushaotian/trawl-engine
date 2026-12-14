@@ -77,7 +77,7 @@ def main() -> None:
     args = ap.parse_args()
 
     if is_placeholder():
-        sys.exit("This feed is not set up yet: run the Set up workflow (Actions > Set up) first.")
+        sys.exit("This feed is not set up yet: open the Set up form (Issues > New issue > Set up) first.")
     if args.month:
         start, end = arch.month_bounds(args.month)
         end = min(end, date.today())

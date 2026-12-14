@@ -8,7 +8,9 @@ import re
 import subprocess
 from datetime import datetime, timedelta
 from email.utils import format_datetime
+from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlencode
 from xml.sax.saxutils import escape
 from zoneinfo import ZoneInfo
 
@@ -45,6 +47,30 @@ def first_author(authors: str) -> str:
     return names[0] + (" et al." if len(names) > 1 else "")
 
 
+def _form(kind: str) -> str:
+    """The feed's issue form for one-click feedback (e.g. 2-not-for-me.yml), or '' if it has none."""
+    found = sorted((ROOT / ".github" / "ISSUE_TEMPLATE").glob(f"*{kind}.yml"))
+    return found[0].name if found else ""
+
+
+FORMS = {"not-for-me": _form("not-for-me"), "more-like-this": _form("more-like-this")}
+
+
+def feedback_links(it: dict) -> list[tuple[str, str]]:
+    """[(label, url)] that open a feedback form already filled in for this paper."""
+    if not all(FORMS.values()):
+        return []
+    repo = github_repo()
+    if not repo:
+        return []
+    out = []
+    for label, kind, prefix in (("👎 not for me", "not-for-me", "Not for me"),
+                                ("👍 more like this", "more-like-this", "More like this")):
+        q = urlencode({"template": FORMS[kind], "title": f"{prefix}: {it['title'][:80]}", "paper": it["url"]})
+        out.append((label, f"https://github.com/{repo}/issues/new?{q}"))
+    return out
+
+
 def paper_cell(it: dict) -> str:
     s = f"[{cell(it['title'])}]({it['url']})"
     fa = first_author(it.get("authors", ""))
@@ -52,6 +78,9 @@ def paper_cell(it: dict) -> str:
         s += f" — {cell(fa)}"
     if in_zotero(it):
         s += " · *in Zotero*"
+    links = feedback_links(it)
+    if links:
+        s += " · " + " ".join(f"[{label.split()[0]}]({url})" for label, url in links)
     return s
 
 
@@ -107,6 +136,7 @@ def render(items: list[dict], runs: list[dict], cfg: dict, now: datetime) -> Non
               cfg, repo)
 
 
+@lru_cache(maxsize=1)
 def github_repo() -> str:
     """owner/name of the feed's GitHub repository: the runner's, or the clone's origin."""
     if os.environ.get("GITHUB_REPOSITORY"):
@@ -134,7 +164,8 @@ def write_rss(items: list[dict], cfg: dict, repo: str) -> None:
         body = (f"<p><b>{escape(finding)}:</b> {escape(it.get('takeaway', ''))}</p>"
                 f"<p><b>{escape(why)}:</b> {escape(it.get('reason', ''))}</p>"
                 f"<p>{escape(it.get('source', ''))} · {escape((it.get('date') or '')[:10])}"
-                f"{' · ' + escape(it['authors'][:200]) if it.get('authors') else ''}</p>")
+                f"{' · ' + escape(it['authors'][:200]) if it.get('authors') else ''}</p>"
+                + "".join(f'<p><a href="{escape(url)}">{escape(label)}</a></p>' for label, url in feedback_links(it)))
         grade = GRADE.get(it.get("grade"), "").strip("*")
         entries.append(
             "    <item>\n"
