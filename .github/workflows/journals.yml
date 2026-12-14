@@ -1,0 +1,70 @@
+name: trawl add journals (reusable)
+
+# Adds journals to a feed's config/sources.yaml by name: each is resolved to its ISSNs
+# and PubMed abbreviation, and names that match no journal are reported, not guessed.
+on:
+  workflow_call:
+    inputs:
+      names:
+        description: "Journal names, separated by semicolons"
+        type: string
+        required: true
+      filtered:
+        description: "Add to journals_filtered (only topic-matched articles) instead of journals_all"
+        type: boolean
+        default: false
+      git_name:
+        type: string
+        default: "github-actions[bot]"
+      git_email:
+        type: string
+        default: "41898282+github-actions[bot]@users.noreply.github.com"
+      engine_repository:
+        type: string
+        default: marveloushaotian/trawl-engine
+      engine_ref:
+        type: string
+        default: main
+
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TRAWL_HOME: ${{ github.workspace }}
+      ENGINE: ${{ github.workspace }}/.trawl-engine
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: "${{ github.ref_name }}" }
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ inputs.engine_repository }}
+          ref: ${{ inputs.engine_ref }}
+          path: .trawl-engine
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .trawl-engine/requirements.txt
+      - run: pip install -r "$ENGINE/requirements.txt"
+      - name: Resolve and add
+        env:
+          NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
+          NAMES: ${{ inputs.names }}
+        run: python "$ENGINE/src/journals.py" --add "$NAMES" $([ "${{ inputs.filtered }}" = "true" ] && echo --filtered)
+      - name: Commit
+        run: |
+          git config user.name  "${{ inputs.git_name }}"
+          git config user.email "${{ inputs.git_email }}"
+          git add config/sources.yaml
+          git diff --cached --quiet && { echo "nothing to add"; exit 0; }
+          git commit -q -m "Add journals: $NAMES"
+          for i in 1 2 3; do
+            git fetch -q origin "${{ github.ref_name }}"
+            git rebase -q "origin/${{ github.ref_name }}" && git push -q origin "HEAD:${{ github.ref_name }}" && exit 0
+            git rebase --abort || true
+            sleep $((i * 15))
+          done
+          exit 1
+        env:
+          NAMES: ${{ inputs.names }}

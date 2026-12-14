@@ -14,6 +14,10 @@ on:
         description: "DOIs of papers you would always want to read, separated by spaces or commas"
         type: string
         default: ""
+      journals:
+        description: "Journals whose every article you want, by name, separated by semicolons"
+        type: string
+        default: ""
       title:
         type: string
         default: ""
@@ -68,6 +72,7 @@ jobs:
           DESCRIPTION: ${{ inputs.description }}
           FEED_TITLE: ${{ inputs.title }}
           EXAMPLES: ${{ inputs.examples }}
+          JOURNALS: ${{ inputs.journals }}
           FEED_LANGUAGE: ${{ inputs.language }}
           FEED_TIMEZONE: ${{ inputs.timezone }}
         run: |
@@ -78,6 +83,7 @@ jobs:
           printf '%s' "$DESCRIPTION" > /tmp/description.txt
           printf '%s' "$EXAMPLES" > /tmp/examples.txt
           python "$ENGINE/src/setup.py" --description-file /tmp/description.txt --examples-file /tmp/examples.txt \
+            --journals "$JOURNALS" \
             --title "$FEED_TITLE" --language "$FEED_LANGUAGE" \
             --timezone "$FEED_TIMEZONE" $([ "${{ inputs.overwrite }}" = "true" ] && echo --overwrite)
       - name: Commit

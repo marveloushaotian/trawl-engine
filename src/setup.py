@@ -24,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from config import PLACEHOLDER, ROOT  # noqa: E402
+from journals import resolve_journal, split_names  # noqa: E402
 
 MODEL = "claude-opus-5-5"
 
@@ -91,6 +92,8 @@ concrete. Use these sections:
      judge a paper by its finding, not by its sample or organism alone; preprints and
      journal articles are judged alike.
 Do not invent facts about the person beyond the description; where it is silent, stay general.
+Journals the researcher names in journals_wanted are added to journals_all anyway; do not
+repeat them, and use them as a hint to the field when choosing the rest.
 When the researcher lists example papers they would always want to read, they are the
 best evidence of what Core means: shape the research lines and the Core definition so
 that every one of them would be graded Core, and name them (title and a few words on
@@ -152,7 +155,7 @@ def example_papers(text: str) -> tuple[list[dict], list[str]]:
     return found, missing
 
 
-def draft(description: str, examples: list[dict] | None = None) -> dict:
+def draft(description: str, examples: list[dict] | None = None, journals: list[str] | None = None) -> dict:
     import anthropic
 
     client = anthropic.Anthropic()
@@ -167,7 +170,8 @@ def draft(description: str, examples: list[dict] | None = None) -> dict:
         messages=[{"role": "user", "content": f"<description>\n{description}\n</description>"
                    + "".join(f"\n\n<example_paper doi=\"{e['doi']}\">\nTitle: {e['title']}\n"
                              f"Journal: {e['journal']}\nAbstract: {e['abstract'] or '(none)'}\n</example_paper>"
-                             for e in examples or [])}],
+                             for e in examples or [])
+                   + (f"\n\n<journals_wanted>\n{'; '.join(journals)}\n</journals_wanted>" if journals else "")}],
     ) as stream:
         msg = stream.get_final_message()
     if msg.stop_reason == "refusal":
@@ -182,77 +186,6 @@ def draft(description: str, examples: list[dict] | None = None) -> dict:
 
 
 # ---------------------------------------------------------------- checking the draft
-
-def _norm(s: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", re.sub(r"^the\s+", "", (s or "").lower()).replace("&", "and"))
-
-
-EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
-
-
-def _nlm(term: str) -> list[dict]:
-    """NLM catalog records for a search term, journals only."""
-    from fetch import _get
-
-    try:
-        ids = _get(f"{EUTILS}/esearch.fcgi", {"db": "nlmcatalog", "term": term, "retmode": "json",
-                                              "retmax": 40}).json()["esearchresult"]["idlist"]
-        time.sleep(0.4)
-        if not ids:
-            return []
-        res = _get(f"{EUTILS}/esummary.fcgi", {"db": "nlmcatalog", "id": ",".join(ids),
-                                               "retmode": "json"}).json()["result"]
-        time.sleep(0.4)
-        return [res[i] for i in res.get("uids", []) if res[i].get("medlineta")]
-    except Exception:
-        return []
-
-
-def _issns(doc: dict) -> list[str]:
-    return sorted({x["issn"] for x in doc.get("issnlist", []) if x.get("issn")})
-
-
-def _current(doc: dict) -> bool:
-    return doc.get("endyear", "9999") in ("", "9999")
-
-
-def resolve_journal(name: str) -> dict | None:
-    """{ta, issn: [...]} for a journal name, or None when nothing matches it exactly.
-
-    Crossref first, on an exact title, merging the entries it splits one journal into;
-    the NLM catalog then gives the abbreviation PubMed uses. Crossref's search misses
-    one-word titles (Nature, Science, Cell), so those fall back to the NLM catalog,
-    preferring an exact main title over an alternate one and a journal still published.
-    """
-    from fetch import _get
-
-    want = _norm(name)
-    try:
-        items = _get("https://api.crossref.org/journals", {"query": name, "rows": 20}).json()["message"]["items"]
-    except Exception:
-        items = []
-
-    def rank(d: dict) -> tuple:
-        main = {_norm(re.sub(r"\.$", "", t.get("title", ""))) for t in d.get("titlemainlist", [])}
-        main |= {_norm(d.get("medlineta", "")), _norm(d.get("isoabbreviation", ""))}
-        alt = {_norm(re.sub(r"\.$", "", t.get("titlealternate", ""))) for t in d.get("titleotherlist", [])}
-        return (want not in main, want not in main | alt, not _current(d),
-                d.get("currentindexingstatus") != "Y")
-
-    issns = sorted({i for it in items if _norm(it.get("title", "")) == want for i in it.get("ISSN") or []})
-    if issns:
-        docs = [d for i in issns for d in _nlm(f"{i}[issn]")]
-        ta = min(docs, key=rank)["medlineta"] if docs else ""
-        return {"ta": ta or name, "issn": issns}
-
-    for term in (f'"{name}"[ta]', f'"{name}"[Title] AND ncbijournals[filter]'):
-        docs = [d for d in _nlm(term) if _issns(d)]
-        docs = [d for d in docs if not rank(d)[1]]          # matches a main or alternate title
-        if docs:
-            d = min(docs, key=rank)
-            return {"ta": d["medlineta"], "issn": _issns(d)}
-    return None
-
 
 def pubmed_count(term: str, days: int = 7) -> int | None:
     from fetch import _esearch
@@ -320,6 +253,7 @@ def main() -> None:
     ap.add_argument("--description-file", type=Path)
     ap.add_argument("--examples", default="", help="DOIs of papers you would always want to read")
     ap.add_argument("--examples-file", type=Path)
+    ap.add_argument("--journals", default="", help="journals whose every article you want, separated by semicolons")
     ap.add_argument("--title", default="", help="feed title; blank = Claude's suggestion")
     ap.add_argument("--language", default="en", help="en, or a language name (Finnish, Chinese) for the written lines")
     ap.add_argument("--timezone", default="UTC", help="IANA name, e.g. Europe/Helsinki")
@@ -345,18 +279,19 @@ def main() -> None:
     if examples:
         print(f"Example papers: {len(examples)} found", flush=True)
 
+    wanted = split_names(args.journals)
     print("Drafting the profile with Claude ...", flush=True)
-    d = draft(text.strip(), examples)
+    d = draft(text.strip(), examples, wanted)
 
-    resolved, missing = {"all": [], "filtered": []}, []
-    for group, key in (("all", "journals_all"), ("filtered", "journals_filtered")):
-        seen = set()
-        for name in d[key]:
+    # the reader's own journals first, then Claude's; a journal is listed once, in the first group it reaches
+    resolved, missing, seen = {"all": [], "filtered": []}, [], set()
+    for group, names in (("all", wanted + d["journals_all"]), ("filtered", d["journals_filtered"])):
+        for name in names:
             j = resolve_journal(name)
             if j is None:
                 missing.append(name)
-            elif j["issn"][0] not in seen:
-                seen.add(j["issn"][0])
+            elif not set(j["issn"]) & seen:
+                seen |= set(j["issn"])
                 resolved[group].append(j)
             time.sleep(0.3)
     ksets = keyword_sets(d["keyword_sets"])
@@ -391,7 +326,7 @@ def main() -> None:
     if ex_missing:
         lines.append(f"- example DOIs not found, left out: {', '.join(ex_missing)}")
     if missing:
-        lines.append(f"- not found in Crossref, left out: {', '.join(missing)}")
+        lines.append(f"- journals not found in Crossref or the NLM catalog, left out: {', '.join(missing)}")
     if filt_ok is None:
         lines.append("- **topic_filter did not run as a PubMed query; fix it in sources.yaml**")
     if kw_week is None:

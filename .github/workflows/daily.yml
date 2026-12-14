@@ -93,7 +93,7 @@ jobs:
           git config user.name  "${{ inputs.git_name }}"
           git config user.email "${{ inputs.git_email }}"
           [ -d data ] || { echo "no data yet"; exit 0; }
-          git add README.md data/
+          git add README.md data/ $([ -f feed.xml ] && echo feed.xml)
           if git diff --cached --quiet; then echo "no changes"; exit 0; fi
           git commit -q -m "trawl: $(python "$ENGINE/src/run.py" --print-date)"
           git checkout -- .

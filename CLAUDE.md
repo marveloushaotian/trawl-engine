@@ -17,7 +17,7 @@ Haotian's feed and the first one.
     src/run.py               daily entry point; owns should_run(), the due-or-not rule
     src/backfill.py          screen one past calendar month: --month YYYY-MM
     src/archive.py           the per-month store, coverage, audit, and rendering
-    src/render.py            README table rows and the optional Zotero mark
+    src/render.py            README, its table rows, the optional Zotero mark, and feed.xml (RSS)
     src/evaluate.py          re-score a feed's eval/cases.tsv against any profile version
     src/months.py            expand "2025-11..2026-08" into a month list
     src/zotero.py            optional: read a local Zotero library for the "in Zotero"
@@ -26,7 +26,8 @@ Haotian's feed and the first one.
     src/setup.py             a new feed's profile and sources from a paragraph: Claude drafts,
                              Crossref and the NLM catalog resolve every journal, PubMed
                              checks the queries
-    .github/workflows/       daily, backfill, evaluate, setup — all workflow_call
+    src/journals.py          journal name -> {ta, issn}; adds journals to a feed's sources.yaml
+    .github/workflows/       daily, backfill, evaluate, setup, journals — all workflow_call
 
 New feeds start from `marveloushaotian/trawl-feed-template`: placeholder config,
 caller workflows, and `GUIDE.md` (also its README until the first run renders the
