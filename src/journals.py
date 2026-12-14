@@ -323,7 +323,7 @@ def main() -> None:
         lines = [f"## Journals added to {key}: {len(res['added'])}", ""]
         lines += [f"- {j['ta']} ({', '.join(j['issn'])}){_read_as(n, a)}" for n, j, a in res["added"]]
         if res["present"]:
-            lines.append(f"- already in the feed: {'; '.join(res['present'])}")
+            lines.append(f"- already in the feed, or the same journal as a name above: {'; '.join(res['present'])}")
         lines += [f"- **not added, “{n}”**{_maybe(sg)}" for n, sg in res["missing"]]
     else:
         res = remove(split_names(args.remove))
