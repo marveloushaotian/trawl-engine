@@ -234,7 +234,8 @@ def do_journals(n: str, f: dict[str, str]) -> None:
     rc, report, _ = run_script("journals.py", "--add", names,
                                *(["--filtered"] if ticked(field(f, "broad")) else []))
     if rc == 0:
-        commit_push(["config/sources.yaml"], f"Add journals: {names[:200]}")
+        added = re.findall(r"(?m)^- (.+?) \(\d{4}-", report)
+        commit_push(["config/sources.yaml"], "Add journals", "; ".join(added))
     comment(n, report + "\nThey are searched from the next daily run on.\n")
     close(n)
 
