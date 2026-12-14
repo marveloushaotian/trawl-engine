@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from config import ROOT, load_cfg  # noqa: E402
+from config import ROOT, is_placeholder, load_cfg  # noqa: E402
 
 import archive as arch  # noqa: E402
 from fetch import fetch_all  # noqa: E402
@@ -75,6 +75,8 @@ def main() -> None:
     ap.add_argument("--replace", action="store_true", help="screen the whole period again, ignoring coverage")
     args = ap.parse_args()
 
+    if is_placeholder():
+        sys.exit("This feed is not set up yet: run the Set up workflow (Actions > Set up) first.")
     if args.month:
         start, end = arch.month_bounds(args.month)
         end = min(end, date.today())

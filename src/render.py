@@ -87,6 +87,8 @@ def render(items: list[dict], runs: list[dict], cfg: dict, now: datetime) -> Non
             continue
         out += head + table_rows(day_items) + [""]
 
+    if (ROOT / "GUIDE.md").exists():
+        out += ["How this feed works and how to change what it selects: [GUIDE.md](GUIDE.md).", ""]
     (ROOT / "README.md").write_text("\n".join(out))
 
 

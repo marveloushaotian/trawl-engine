@@ -11,6 +11,9 @@ from pathlib import Path
 
 ROOT = Path(os.environ.get("TRAWL_HOME") or Path.cwd()).resolve()
 
+# The template's profile carries this line until Set up replaces it; runs skip such a feed.
+PLACEHOLDER = "<!-- trawl:placeholder -->"
+
 FEED_DEFAULTS = {
     "title": "trawl",
     "description": "New papers screened daily against config/profile.md.",
@@ -28,6 +31,11 @@ def load_cfg() -> dict:
     cfg = yaml.safe_load(f.read_text())
     cfg["feed"] = {**FEED_DEFAULTS, **(cfg.get("feed") or {})}
     return cfg
+
+
+def is_placeholder() -> bool:
+    f = ROOT / "config" / "profile.md"
+    return f.exists() and PLACEHOLDER in f.read_text()
 
 
 def feed() -> dict:

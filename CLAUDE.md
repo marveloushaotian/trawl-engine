@@ -23,7 +23,15 @@ Haotian's feed and the first one.
     src/zotero.py            optional: read a local Zotero library for the "in Zotero"
                              mark and a recall measure (runs where the library is)
     src/make_cases.py        optional: rebuild a feed's eval/cases.tsv from its Zotero marks
-    .github/workflows/       daily.yml, backfill.yml, evaluate.yml — all workflow_call
+    src/setup.py             a new feed's profile and sources from a paragraph: Claude drafts,
+                             Crossref and the NLM catalog resolve every journal, PubMed
+                             checks the queries
+    .github/workflows/       daily, backfill, evaluate, setup — all workflow_call
+
+New feeds start from `marveloushaotian/trawl-feed-template`: placeholder config,
+caller workflows, and `GUIDE.md` (also its README until the first run renders the
+feed). A feed whose `config/profile.md` still holds `<!-- trawl:placeholder -->`
+is skipped by every run.
 
 A feed holds `config/profile.md`, `config/sources.yaml`, `data/`, `archive/`,
 `README.md`, and caller workflows of about fifteen lines each.

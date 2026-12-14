@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from config import ROOT, load_cfg  # noqa: E402
+from config import ROOT, is_placeholder, load_cfg  # noqa: E402
 
 DATA = ROOT / "data"
 SCREENED = DATA / "screened.tsv"   # keys already graded (kept a few days, avoids paying twice)
@@ -121,6 +121,9 @@ def main() -> None:
                     help="forget today's results and screening, then run again (for testing)")
     args = ap.parse_args()
 
+    if is_placeholder():
+        print("This feed is not set up yet: run the Set up workflow (Actions > Set up).")
+        return
     from render import render  # local import keeps --render-only light
 
     cfg = load_cfg()
