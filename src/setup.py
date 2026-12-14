@@ -146,7 +146,10 @@ def draft(description: str) -> dict:
     if msg.stop_reason == "max_tokens":
         sys.exit("The draft was cut off; shorten the description and run Set up again.")
     text = next(b.text for b in msg.content if b.type == "text")
-    return json.loads(text)
+    u = msg.usage
+    d = json.loads(text)
+    d["_cost"] = (u.input_tokens * 4 + u.output_tokens * 20) / 1e6   # Opus 5.5, $ per token
+    return d
 
 
 # ---------------------------------------------------------------- checking the draft
@@ -354,6 +357,7 @@ def main() -> None:
         lines.append("- **the keyword sets did not run as a PubMed query; check them in sources.yaml**")
     lines.append(f"- PubMed volume, last 7 days: about {per_day:.0f} papers a day before bioRxiv and "
                  f"de-duplication (a run grades at most 900; about $0.0002 each)")
+    lines.append(f"- this draft cost about ${d['_cost']:.2f}")
     if per_day > 900:
         lines.append("- **that is more than one run grades: narrow the keyword sets or journals_all**")
     _summary("\n".join(lines) + "\n")
