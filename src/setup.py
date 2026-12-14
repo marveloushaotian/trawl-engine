@@ -155,37 +155,71 @@ def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", re.sub(r"^the\s+", "", (s or "").lower()).replace("&", "and"))
 
 
-def resolve_journal(name: str) -> dict | None:
-    """{ta, issn: [...]} for a journal name, or None when Crossref has no close match."""
+EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
+
+
+def _nlm(term: str) -> list[dict]:
+    """NLM catalog records for a search term, journals only."""
     from fetch import _get
 
     try:
-        items = _get("https://api.crossref.org/journals", {"query": name, "rows": 8}).json()["message"]["items"]
-    except Exception:
-        return None
-    want = _norm(name)
-    hit = next((i for i in items if _norm(i.get("title", "")) == want), None)
-    if hit is None:
-        return None
-    issns = sorted(set(hit.get("ISSN") or []))
-    if not issns:
-        return None
-    ta = ""
-    for issn in issns:
-        try:
-            ids = _get("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
-                       {"db": "nlmcatalog", "term": f"{issn}[issn]", "retmode": "json"}).json()["esearchresult"]["idlist"]
-            if ids:
-                time.sleep(0.4)
-                res = _get("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi",
-                           {"db": "nlmcatalog", "id": ids[0], "retmode": "json"}).json()["result"]
-                ta = res[ids[0]].get("medlineta") or ""
-        except Exception:
-            ta = ""
+        ids = _get(f"{EUTILS}/esearch.fcgi", {"db": "nlmcatalog", "term": term, "retmode": "json",
+                                              "retmax": 40}).json()["esearchresult"]["idlist"]
         time.sleep(0.4)
-        if ta:
-            break
-    return {"ta": ta or hit["title"], "issn": issns}
+        if not ids:
+            return []
+        res = _get(f"{EUTILS}/esummary.fcgi", {"db": "nlmcatalog", "id": ",".join(ids),
+                                               "retmode": "json"}).json()["result"]
+        time.sleep(0.4)
+        return [res[i] for i in res.get("uids", []) if res[i].get("medlineta")]
+    except Exception:
+        return []
+
+
+def _issns(doc: dict) -> list[str]:
+    return sorted({x["issn"] for x in doc.get("issnlist", []) if x.get("issn")})
+
+
+def _current(doc: dict) -> bool:
+    return doc.get("endyear", "9999") in ("", "9999")
+
+
+def resolve_journal(name: str) -> dict | None:
+    """{ta, issn: [...]} for a journal name, or None when nothing matches it exactly.
+
+    Crossref first, on an exact title, merging the entries it splits one journal into;
+    the NLM catalog then gives the abbreviation PubMed uses. Crossref's search misses
+    one-word titles (Nature, Science, Cell), so those fall back to the NLM catalog,
+    preferring an exact main title over an alternate one and a journal still published.
+    """
+    from fetch import _get
+
+    want = _norm(name)
+    try:
+        items = _get("https://api.crossref.org/journals", {"query": name, "rows": 20}).json()["message"]["items"]
+    except Exception:
+        items = []
+
+    def rank(d: dict) -> tuple:
+        main = {_norm(re.sub(r"\.$", "", t.get("title", ""))) for t in d.get("titlemainlist", [])}
+        main |= {_norm(d.get("medlineta", "")), _norm(d.get("isoabbreviation", ""))}
+        alt = {_norm(re.sub(r"\.$", "", t.get("titlealternate", ""))) for t in d.get("titleotherlist", [])}
+        return (want not in main, want not in main | alt, not _current(d),
+                d.get("currentindexingstatus") != "Y")
+
+    issns = sorted({i for it in items if _norm(it.get("title", "")) == want for i in it.get("ISSN") or []})
+    if issns:
+        docs = [d for i in issns for d in _nlm(f"{i}[issn]")]
+        ta = min(docs, key=rank)["medlineta"] if docs else ""
+        return {"ta": ta or name, "issn": issns}
+
+    for term in (f'"{name}"[ta]', f'"{name}"[Title] AND ncbijournals[filter]'):
+        docs = [d for d in _nlm(term) if _issns(d)]
+        docs = [d for d in docs if not rank(d)[1]]          # matches a main or alternate title
+        if docs:
+            d = min(docs, key=rank)
+            return {"ta": d["medlineta"], "issn": _issns(d)}
+    return None
 
 
 def pubmed_count(term: str, days: int = 7) -> int | None:
