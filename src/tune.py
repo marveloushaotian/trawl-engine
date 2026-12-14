@@ -200,6 +200,7 @@ def main() -> None:
         sys.exit("Give at least one paper (unwanted or missed) or a note.")
     for p in unwanted + missed:
         p["url"] = f"https://doi.org/{p['doi']}"
+        p["source"] = p.get("journal", "")
 
     profile_path = ROOT / "config" / "profile.md"
     old = profile_path.read_text()
