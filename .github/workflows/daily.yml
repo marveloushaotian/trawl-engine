@@ -59,12 +59,14 @@ jobs:
       - run: pip install -r "$ENGINE/requirements.txt"
 
       - name: Literature run
+        id: run
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
         run: |
           if grep -q "trawl:placeholder" config/profile.md 2>/dev/null; then
             echo "This feed is not set up yet: run the Set up workflow (Actions > Set up)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ -z "$ANTHROPIC_API_KEY" ]; then
@@ -78,6 +80,7 @@ jobs:
             [ -n "${{ inputs.window_days }}" ] && ARGS="$ARGS --window-days ${{ inputs.window_days }}"
             [ "${{ inputs.reset_today }}" = "true" ] && ARGS="$ARGS --reset-today"
           fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
           python "$ENGINE/src/run.py" $ARGS
 
       # Stage only README and data/, commit, drop the rendered archive, rebase onto the
@@ -85,10 +88,11 @@ jobs:
       # the archive again and amend. Never `git pull --rebase`: a conflict there leaves
       # unmerged files and every retry after it fails.
       - name: Commit
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && steps.run.outputs.ready == 'true' }}
         run: |
           git config user.name  "${{ inputs.git_name }}"
           git config user.email "${{ inputs.git_email }}"
+          [ -d data ] || { echo "no data yet"; exit 0; }
           git add README.md data/
           if git diff --cached --quiet; then echo "no changes"; exit 0; fi
           git commit -q -m "trawl: $(python "$ENGINE/src/run.py" --print-date)"
