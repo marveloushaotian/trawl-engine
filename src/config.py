@@ -1,0 +1,34 @@
+"""Where a feed lives and what it is called.
+
+The engine holds code only. A feed (config/, data/, archive/, README.md) is a
+separate directory: TRAWL_HOME if set, else the current directory. The reusable
+workflows set TRAWL_HOME to the calling repository's checkout.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+ROOT = Path(os.environ.get("TRAWL_HOME") or Path.cwd()).resolve()
+
+FEED_DEFAULTS = {
+    "title": "trawl",
+    "description": "New papers screened daily against config/profile.md.",
+    "timezone": "UTC",       # the feed's day starts at midnight here
+    "language": "en",        # zh, en, or any language name for the written lines
+}
+
+
+def load_cfg() -> dict:
+    import yaml
+
+    f = ROOT / "config" / "sources.yaml"
+    if not f.exists():
+        raise SystemExit(f"no {f}: set TRAWL_HOME to the feed's directory, or run from it")
+    cfg = yaml.safe_load(f.read_text())
+    cfg["feed"] = {**FEED_DEFAULTS, **(cfg.get("feed") or {})}
+    return cfg
+
+
+def feed() -> dict:
+    return load_cfg()["feed"]

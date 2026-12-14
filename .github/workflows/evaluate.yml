@@ -1,0 +1,75 @@
+name: trawl evaluate (reusable)
+
+# Re-screens the feed's eval/cases.tsv against its current profile (and, with baseline,
+# against the profile as of that commit) and commits eval/report*.md. Touches nothing
+# under data/ or archive/.
+on:
+  workflow_call:
+    inputs:
+      cases:
+        type: string
+        default: "eval/cases.tsv"
+      baseline:
+        description: "Also score the profile as of this commit"
+        type: string
+        default: ""
+      git_name:
+        type: string
+        default: "github-actions[bot]"
+      git_email:
+        type: string
+        default: "41898282+github-actions[bot]@users.noreply.github.com"
+      engine_repository:
+        type: string
+        default: marveloushaotian/trawl-engine
+      engine_ref:
+        type: string
+        default: main
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TRAWL_HOME: ${{ github.workspace }}
+      ENGINE: ${{ github.workspace }}/.trawl-engine
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: "${{ github.ref_name }}" }
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ inputs.engine_repository }}
+          ref: ${{ inputs.engine_ref }}
+          path: .trawl-engine
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .trawl-engine/requirements.txt
+      - run: pip install -r "$ENGINE/requirements.txt"
+      - name: Score the cases
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
+        run: |
+          python "$ENGINE/src/evaluate.py" --cases "${{ inputs.cases }}" --out eval/report.md
+          if [ -n "${{ inputs.baseline }}" ]; then
+            git fetch -q --depth=100 origin "${{ github.ref_name }}"   # the checkout is shallow
+            git show "${{ inputs.baseline }}:config/profile.md" > /tmp/baseline-profile.md
+            python "$ENGINE/src/evaluate.py" --cases "${{ inputs.cases }}" \
+              --profile /tmp/baseline-profile.md --out eval/report-baseline.md
+          fi
+      - name: Commit
+        run: |
+          git config user.name  "${{ inputs.git_name }}"
+          git config user.email "${{ inputs.git_email }}"
+          git add eval/
+          git diff --cached --quiet && { echo "no changes"; exit 0; }
+          git commit -q -m "trawl: profile evaluation"
+          for i in 1 2 3; do
+            git fetch -q origin "${{ github.ref_name }}"
+            git rebase -q "origin/${{ github.ref_name }}" && git push -q origin "HEAD:${{ github.ref_name }}" && exit 0
+            git rebase --abort || true
+            sleep $((i * 15))
+          done
+          exit 1

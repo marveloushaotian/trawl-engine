@@ -1,0 +1,105 @@
+# trawl-engine rules
+
+Scope: this repository. trawl-engine is the code behind every trawl feed: it
+fetches new papers, grades them with the Claude API against a feed's
+`config/profile.md`, and writes the keepers to that feed's `README.md` and
+`archive/`. It holds code and reusable workflows only. Each feed is its own
+repository that calls the workflows here; `marveloushaotian/trawl` is
+Haotian's feed and the first one.
+
+## Layout
+
+    src/config.py            where the feed lives (TRAWL_HOME, else the current directory)
+                             and the `feed:` defaults: title, description, timezone, language
+    src/fetch.py             bioRxiv/medRxiv, Crossref and PubMed E-utilities
+    src/screen.py            two-stage grading: the screen model grades in batches of 20,
+                             the write model sets the final grade and writes the two lines
+    src/run.py               daily entry point; owns should_run(), the due-or-not rule
+    src/backfill.py          screen one past calendar month: --month YYYY-MM
+    src/archive.py           the per-month store, coverage, audit, and rendering
+    src/render.py            README table rows and the optional Zotero mark
+    src/evaluate.py          re-score a feed's eval/cases.tsv against any profile version
+    src/months.py            expand "2025-11..2026-08" into a month list
+    src/zotero.py            optional: read a local Zotero library for the "in Zotero"
+                             mark and a recall measure (runs where the library is)
+    src/make_cases.py        optional: rebuild a feed's eval/cases.tsv from its Zotero marks
+    .github/workflows/       daily.yml, backfill.yml, evaluate.yml — all workflow_call
+
+A feed holds `config/profile.md`, `config/sources.yaml`, `data/`, `archive/`,
+`README.md`, and caller workflows of about fifteen lines each.
+
+## The engine carries no one's research
+
+- Selection criteria live only in a feed's `config/profile.md`. Nothing here
+  names a field, a journal or a person. The instructions in `screen.py` say what
+  to return, not what to select.
+- `screen.TEXT` holds those instructions in `zh` and `en`. They carry the same
+  instructions; the `zh` text is the one Haotian's feed has been graded with since
+  it began, so changing it changes his grades: evaluate it on his feed first.
+  Any other `feed.language` uses the `en` text and asks for the two written lines
+  in that language.
+- Every feed calls `@main`, so a push here reaches every feed at its next run.
+  Check a change against a feed (`TRAWL_HOME=<feed> python src/run.py
+  --render-only`, and a `dry_run` dispatch) before pushing.
+
+## Writes and commits
+
+- A run writes **only** its own month files under `data/archive/months/` and
+  `data/archive/screened/`. Everything else — picks, coverage, the rendered
+  `archive/*.md` and its index — is derived from those by `archive.rebuild()`.
+- Two runs can therefore never touch the same file, which is what makes the
+  commit sequence safe. Every workflow commits in this order: stage only the
+  per-month files, commit, `git checkout -- .` to drop rendered files, fetch,
+  rebase (cannot conflict), re-run `archive.py --rebuild`, `git add archive/`,
+  amend, push; on failure `git rebase --abort` and retry up to three times. Do
+  not replace this with `git pull --rebase` — a conflict there leaves unmerged
+  files and every later retry fails with "Pulling is not possible".
+- The feed's checkout passes `ref: github.ref_name`, the branch tip. The default
+  checks out the SHA at dispatch time, so a matrix of months would all start
+  from one stale snapshot and every commit after the first would conflict.
+- The engine is checked out into `.trawl-engine/` inside the feed's workspace.
+  Commits stage explicit paths only, so it never enters a feed's history.
+
+## Never pay to grade a paper twice
+
+- `coverage` is derived from the months' `covered` ranges. `backfill.py
+  --month` screens only the days inside the month that no run has covered, so
+  re-running a finished month costs nothing and is safe.
+- `archive.screened_index()` reads the per-month audit TSVs and gives
+  paper-level protection, which the 60-day `data/screened.tsv` cannot. Keep
+  both: the ledger catches same-week repeats, the index catches everything else.
+- `--replace` fetches a whole month again, ignoring coverage, but still skips
+  every paper in `screened_index()`: it pays only for papers no run has graded,
+  which makes it the way to recover what a fetch bug dropped. Grading a paper a
+  second time on purpose means removing its audit row first.
+
+## Dates
+
+- A paper's `date` decides which month it is filed under, and `backfill.py`
+  drops any candidate dated outside the month it is screening. Crossref is
+  queried by DOI registration (`created`), so its records are dated the earlier
+  of `published-online` and `created`, never the print or issue date: ASM
+  journals deposit no online date, and their issue date falls a month or two
+  later, outside the window the paper was fetched in. The issue date wins only
+  when it is more than 180 days earlier than that: ASM deposited its whole
+  back catalogue again on 2020-01-01, and those DOIs are old papers.
+
+## When a run is due
+
+- `run.py::should_run()` is the only place the rule lives. Once per local day
+  (`feed.timezone`), at whatever hour a trigger arrives, never within
+  `MIN_GAP_HOURS` (6) of the previous run. The gap stops a late-evening run and
+  one just after midnight from splitting a day's papers across two near-empty
+  lists.
+- The rule was once duplicated in a workflow gate step. It drifted, the
+  workflow passed and `run.py` refused, and two days of lists were silently
+  skipped. Do not reintroduce a gate step.
+- GitHub delays scheduled runs by hours and drops most of a high-frequency
+  cron, so feeds ask for `17 * * * *` and let whichever trigger arrives first do
+  the work; every other trigger exits in seconds.
+
+## Conventions
+
+- Single `main` branch, no feature branches, no pull requests. Commit and push
+  straight to `main`, author "Haotian Zheng", never a `Co-Authored-By` trailer.
+- The repository is public. It holds code only: no keys, no feed data.
