@@ -9,7 +9,8 @@ Haotian's feed and the first one.
 
 ## Layout
 
-    src/config.py            where the feed lives (TRAWL_HOME, else the current directory)
+    src/config.py            where the feed lives (TRAWL_HOME, else the current directory); also
+                             reads a timezone typed as a city, country or UTC offset
                              and the `feed:` defaults: title, description, timezone, language
     src/fetch.py             bioRxiv/medRxiv, Crossref and PubMed E-utilities
     src/screen.py            two-stage grading: the screen model grades in batches of 20,
@@ -28,7 +29,10 @@ Haotian's feed and the first one.
     src/setup.py             a new feed's profile and sources from a paragraph: Claude drafts,
                              Crossref and the NLM catalog resolve every journal, PubMed
                              checks the queries
-    src/journals.py          journal name -> {ta, issn}; adds journals to a feed's sources.yaml
+    src/journals.py          journal name -> {ta, issn}, through typos and abbreviations (NLM spell
+                             check, then the closest title; several close ones are listed, not
+                             guessed); adds and removes journals in a feed's sources.yaml
+    src/papers.py            papers from what a reader pastes: links, DOIs, PMIDs, PMCIDs or titles
     src/issues.py            acts on a feed's issue forms (set up, feedback, settings, journals,
                              undo, backfill) and answers in the issue; owner and collaborators only
     src/settings.py          change show, language, timezone or title in sources.yaml in place

@@ -24,7 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from config import PLACEHOLDER, ROOT  # noqa: E402
-from journals import resolve_journal, split_names  # noqa: E402
+from journals import lookup, resolve_journal, split_names  # noqa: E402
 
 MODEL = "claude-opus-5-5"
 
@@ -135,24 +135,10 @@ def _summary(text: str) -> None:
 
 
 def example_papers(text: str) -> tuple[list[dict], list[str]]:
-    """Title and abstract for each DOI in text; DOIs that cannot be found are returned apart."""
-    from evaluate import abstract_for, strip_tags
-    from fetch import _get
-
-    found, missing = [], []
-    for doi in dict.fromkeys(m.rstrip(".,;)") for m in re.findall(r"10\.\d{4,9}/\S+", text)):
-        try:
-            m = _get(f"https://api.crossref.org/works/{doi}", tries=2).json()["message"]
-            title = strip_tags((m.get("title") or [""])[0])
-        except Exception:
-            title = ""
-        if not title:
-            missing.append(doi)
-            continue
-        abstract, journal = abstract_for(doi)
-        found.append({"doi": doi, "title": title, "journal": journal, "abstract": abstract[:2500]})
-        time.sleep(0.4)
-    return found, missing
+    """Title and abstract for each paper in text (links, DOIs, PMIDs or titles, one per line);
+    entries that match no paper are returned apart."""
+    from papers import find_papers
+    return find_papers(text)
 
 
 def draft(description: str, examples: list[dict] | None = None, journals: list[str] | None = None) -> dict:
@@ -252,7 +238,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--description", help="a paragraph about your research; - reads stdin")
     ap.add_argument("--description-file", type=Path)
-    ap.add_argument("--examples", default="", help="DOIs of papers you would always want to read")
+    ap.add_argument("--examples", default="", help="papers you would always want to read: links, DOIs, PMIDs or titles, one per line")
     ap.add_argument("--examples-file", type=Path)
     ap.add_argument("--journals", default="", help="journals whose every article you want, separated by semicolons")
     ap.add_argument("--title", default="", help="feed title; blank = Claude's suggestion")
@@ -265,11 +251,10 @@ def main() -> None:
             else sys.stdin.read() if args.description == "-" else args.description or "")
     if len(text.strip()) < 40:
         sys.exit("Describe your research in a few sentences (at least 40 characters).")
-    from zoneinfo import ZoneInfo
-    try:
-        ZoneInfo(args.timezone)
-    except Exception:
-        sys.exit(f"Unknown timezone {args.timezone!r}; use an IANA name such as Europe/Helsinki.")
+    from config import resolve_timezone, timezone_error
+    tz, tz_note, tz_suggest = resolve_timezone(args.timezone or "UTC")
+    if not tz:
+        sys.exit(timezone_error(args.timezone, tz_note, tz_suggest))
 
     profile_path = ROOT / "config" / "profile.md"
     if profile_path.exists() and PLACEHOLDER not in profile_path.read_text() and not args.overwrite:
@@ -286,11 +271,20 @@ def main() -> None:
 
     # the reader's own journals first, then Claude's; a journal is listed once, in the first group it reaches
     resolved, missing, seen = {"all": [], "filtered": []}, [], set()
+    read_as, not_found = [], []          # the reader's own journal names: what each was read as, or not found
+    for name in wanted:
+        r = lookup(name)
+        if r["journal"] is None:
+            not_found.append((name, r["suggest"]))
+        elif r["as"]:
+            read_as.append((name, r["as"]))
+        time.sleep(0.3)
     for group, names in (("all", wanted + d["journals_all"]), ("filtered", d["journals_filtered"])):
         for name in names:
             j = resolve_journal(name)
             if j is None:
-                missing.append(name)
+                if name not in wanted:
+                    missing.append(name)
             elif not set(j["issn"]) & seen:
                 seen |= set(j["issn"])
                 resolved[group].append(j)
@@ -307,7 +301,7 @@ def main() -> None:
         j_week = (j_week or 0) + (pubmed_count(f"({filt_issn}) AND ({d['topic_filter']})") or 0)
 
     feed = {"title": args.title.strip() or d["title"], "description": d["description"],
-            "timezone": args.timezone, "language": args.language}
+            "timezone": tz, "language": args.language}
     (ROOT / "config").mkdir(exist_ok=True)
     profile_path.write_text(d["profile_md"].rstrip() + "\n")
     (ROOT / "config" / "sources.yaml").write_text(
@@ -324,10 +318,18 @@ def main() -> None:
     ]
     if examples:
         lines.append(f"- example papers used as Core examples: {len(examples)}")
+    lines.append(f"- timezone: {tz}" + (f" ({tz_note})" if tz_note else ""))
+    for name, suggest in not_found:
+        lines.append(f"- **your journal “{name}” was not found**"
+                     + (f": did you mean {' / '.join(suggest)}? Add it with the Add journals form." if suggest
+                        else "; check the spelling and add it with the Add journals form."))
+    for name, title in read_as:
+        lines.append(f"- your journal “{name}” was read as {title}")
     if ex_missing:
-        lines.append(f"- example DOIs not found, left out: {', '.join(ex_missing)}")
+        lines.append("- **example papers not found, left out** (paste their DOI or link instead): "
+                     + "; ".join(f"“{m[:80]}”" for m in ex_missing))
     if missing:
-        lines.append(f"- journals not found in Crossref or the NLM catalog, left out: {', '.join(missing)}")
+        lines.append(f"- journals Claude suggested that do not exist, left out: {len(missing)}")
     if filt_ok is None:
         lines.append("- **topic_filter did not run as a PubMed query; fix it in sources.yaml**")
     if kw_week is None:
@@ -337,6 +339,17 @@ def main() -> None:
     lines.append(f"- this draft cost about ${d['_cost']:.2f}")
     if per_day > 900:
         lines.append("- **that is more than one run grades: narrow the keyword sets or journals_all**")
+
+    def details(summary: str, rows: list[str]) -> list[str]:
+        return ["", f"<details><summary>{summary}</summary>", ""] + rows + ["", "</details>"] if rows else []
+
+    from papers import described
+    lines += details(f"Example papers ({len(examples)})", [f"- {described(p)}" for p in examples])
+    lines += details(f"Journals, every article ({len(resolved['all'])})",
+                     [f"- {j['ta']}" for j in resolved["all"]])
+    lines += details(f"Journals, only articles on your topic ({len(resolved['filtered'])})",
+                     [f"- {j['ta']}" for j in resolved["filtered"]])
+    lines += ["", "Wrong or missing journals: use the Add journals and Remove journals forms."]
     _summary("\n".join(lines) + "\n")
 
 

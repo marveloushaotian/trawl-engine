@@ -65,24 +65,6 @@ SCHEMA = {
 
 # ---------------------------------------------------------------- papers
 
-def dois_in(text: str) -> list[str]:
-    """DOIs from a free list of DOIs and links (doi.org, bioRxiv, medRxiv, journal pages)."""
-    from evaluate import doi_of
-
-    out = []
-    for tok in re.split(r"[\s,;]+", text or ""):
-        tok = tok.strip().rstrip(".)")
-        doi = doi_of(tok) if "://" in tok else None
-        if not doi:
-            m = re.search(r"10\.\d{4,9}/\S+", tok)
-            doi = m.group(0) if m else None
-        if doi:
-            if doi.startswith(("10.1101/", "10.64898/")):
-                doi = re.sub(r"v\d+$", "", re.sub(r"\.full.*$", "", doi))
-            out.append(doi)
-    return list(dict.fromkeys(out))
-
-
 def history() -> dict[str, tuple[str, str]]:
     """DOI -> (stage1, final) for every paper this feed has graded."""
     from evaluate import doi_of
@@ -188,8 +170,8 @@ def grades(papers: list[dict], profile: str, cfg: dict, medium: bool) -> dict[st
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--unwanted", default="", help="DOIs or links of papers that should not have been listed")
-    ap.add_argument("--missed", default="", help="DOIs or links of papers that should have been listed")
+    ap.add_argument("--unwanted", default="", help="papers that should not have been listed: links, DOIs, PMIDs or titles, one per line")
+    ap.add_argument("--missed", default="", help="papers that should have been listed: links, DOIs, PMIDs or titles, one per line")
     ap.add_argument("--note", default="", help="why, in a sentence or two")
     ap.add_argument("--apply-anyway", action="store_true", help="write the new profile even if a check fails")
     args = ap.parse_args()
@@ -199,12 +181,11 @@ def main() -> None:
     cfg = load_cfg()
     shown = shown_grades(cfg)
     medium = "medium" in shown
-    unwanted, miss_u = example_papers(" ".join(dois_in(args.unwanted)))
-    missed, miss_m = example_papers(" ".join(dois_in(args.missed)))
+    unwanted, miss_u = example_papers(args.unwanted)
+    missed, miss_m = example_papers(args.missed)
     if not unwanted and not missed and not args.note.strip():
         sys.exit("Give at least one paper (unwanted or missed) or a note.")
     for p in unwanted + missed:
-        p["url"] = f"https://doi.org/{p['doi']}"
         p["source"] = p.get("journal", "")
 
     profile_path = ROOT / "config" / "profile.md"

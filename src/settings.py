@@ -77,14 +77,16 @@ def main() -> None:
     ap.add_argument("--timezone", default="")
     ap.add_argument("--title", default="")
     args = ap.parse_args()
-    if args.timezone:
-        from zoneinfo import ZoneInfo
-        try:
-            ZoneInfo(args.timezone)
-        except Exception:
-            sys.exit(f"Unknown timezone {args.timezone!r}; use a name such as Europe/Helsinki.")
+    tz_note = ""
+    if args.timezone.strip():
+        from config import resolve_timezone, timezone_error
+        tz, tz_note, tz_suggest = resolve_timezone(args.timezone)
+        if not tz:
+            sys.exit(timezone_error(args.timezone.strip(), tz_note, tz_suggest))
+        args.timezone = tz
     show = [g.strip().lower() for g in re.split(r"[,\s]+", args.show) if g.strip()] or None
     done = change(show, language=args.language.strip(), timezone=args.timezone.strip(), title=args.title.strip())
+    done = [f"{d} ({tz_note})" if tz_note and d.startswith("timezone:") else d for d in done]
     report = "## Settings\n\n" + ("\n".join(f"- {d}" for d in done) if done else "Nothing to change.") + "\n"
     print(report)
     if os.environ.get("GITHUB_STEP_SUMMARY"):

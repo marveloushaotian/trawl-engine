@@ -35,6 +35,7 @@ KINDS = {
     "paper you want more of": "wanted",
     "anything to add to your feedback": "apply",
     "journal names": "journals",
+    "journals to remove": "remove",
     "papers to list": "settings",
     "undo the last tune": "undo",
     "months to backfill": "backfill",
@@ -206,8 +207,8 @@ def do_apply(n: str | None, f: dict[str, str]) -> None:
             comment(n, "There is no open feedback to apply.")
             close(n, "not planned")
         return
-    unwanted = " ".join(field(x, "paper you do not") for _, k, x in fb if k == "unwanted")
-    missed = " ".join(field(x, "paper you want more") for _, k, x in fb if k == "wanted")
+    unwanted = "\n".join(field(x, "paper you do not") for _, k, x in fb if k == "unwanted")
+    missed = "\n".join(field(x, "paper you want more") for _, k, x in fb if k == "wanted")
     notes = [f"- {'Not for me' if k == 'unwanted' else 'More like this'}: "
              f"{field(x, 'paper')} {('— ' + field(x, 'why')) if field(x, 'why') else ''}" for _, k, x in fb]
     note = "\n".join(([extra] if extra else []) + notes)
@@ -242,10 +243,22 @@ def do_journals(n: str, f: dict[str, str]) -> None:
     names = "; ".join(x.strip() for x in re.split(r"[;\n]", field(f, "journal names")) if x.strip())
     rc, report, _ = run_script("journals.py", "--add", names,
                                *(["--filtered"] if ticked(field(f, "broad")) else []))
-    if rc == 0:
-        added = re.findall(r"(?m)^- (.+?) \(\d{4}-", report)
+    added = re.findall(r"(?m)^- (.+?) \(\d{4}-", report) if rc == 0 else []
+    if added:
         commit_push(["config/sources.yaml"], "Add journals", "; ".join(added))
-    comment(n, report + "\nThey are searched from the next daily run on.\n")
+        report += "\nThey are searched from the next daily run on.\n"
+    comment(n, report)
+    close(n)
+
+
+def do_remove(n: str, f: dict[str, str]) -> None:
+    names = "; ".join(x.strip() for x in re.split(r"[;\n]", field(f, "journals to remove")) if x.strip())
+    rc, report, _ = run_script("journals.py", "--remove", names)
+    removed = re.findall(r"(?m)^- (?!\*\*)(.+?)(?: \(read “|$)", report) if rc == 0 else []
+    if removed:
+        commit_push(["config/sources.yaml"], "Remove journals", "; ".join(removed))
+        report += "\nThey are no longer searched from the next daily run on.\n"
+    comment(n, report)
     close(n)
 
 
@@ -305,7 +318,7 @@ def main() -> None:
     if not kind:
         print("Not a trawl form: nothing done.")
         return
-    {"setup": do_setup, "apply": do_apply, "journals": do_journals, "settings": do_settings,
+    {"setup": do_setup, "apply": do_apply, "journals": do_journals, "remove": do_remove, "settings": do_settings,
      "undo": do_undo, "backfill": do_backfill}.get(kind, lambda n, f: feedback(n, kind))(n, fields)
 
 
