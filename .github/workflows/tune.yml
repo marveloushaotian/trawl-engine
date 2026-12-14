@@ -1,0 +1,104 @@
+name: trawl tune (reusable)
+
+# Changes a feed's config/profile.md from feedback (papers listed that should not have
+# been, papers missed, a note), after checking the change by grading; or, with undo,
+# puts back the profile from before the most recent Tune.
+on:
+  workflow_call:
+    inputs:
+      unwanted:
+        type: string
+        default: ""
+      missed:
+        type: string
+        default: ""
+      note:
+        type: string
+        default: ""
+      apply_anyway:
+        type: boolean
+        default: false
+      undo:
+        type: boolean
+        default: false
+      git_name:
+        type: string
+        default: "github-actions[bot]"
+      git_email:
+        type: string
+        default: "41898282+github-actions[bot]@users.noreply.github.com"
+      engine_repository:
+        type: string
+        default: marveloushaotian/trawl-engine
+      engine_ref:
+        type: string
+        default: main
+
+jobs:
+  tune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TRAWL_HOME: ${{ github.workspace }}
+      ENGINE: ${{ github.workspace }}/.trawl-engine
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: "${{ github.ref_name }}"
+          fetch-depth: 0
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ inputs.engine_repository }}
+          ref: ${{ inputs.engine_ref }}
+          path: .trawl-engine
+      - uses: actions/setup-python@v6
+        if: ${{ !inputs.undo }}
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .trawl-engine/requirements.txt
+      - if: ${{ !inputs.undo }}
+        run: pip install -r "$ENGINE/requirements.txt"
+      - name: Propose and check
+        id: tune
+        if: ${{ !inputs.undo }}
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
+          UNWANTED: ${{ inputs.unwanted }}
+          MISSED: ${{ inputs.missed }}
+          NOTE: ${{ inputs.note }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Add an ANTHROPIC_API_KEY secret to this repository (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          python "$ENGINE/src/tune.py" --unwanted "$UNWANTED" --missed "$MISSED" --note "$NOTE" \
+            $([ "${{ inputs.apply_anyway }}" = "true" ] && echo --apply-anyway)
+      - name: Undo the most recent Tune
+        if: ${{ inputs.undo }}
+        run: |
+          c=$(git log -1 --format=%H --grep='^Tune the profile' -- config/profile.md)
+          if [ -z "$c" ]; then echo "::error::No Tune to undo."; exit 1; fi
+          git checkout "$c^" -- config/profile.md
+          echo "Put back config/profile.md from before $(git log -1 --format='%h %s' "$c")" >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit
+        env:
+          SUMMARY: ${{ steps.tune.outputs.summary }}
+        run: |
+          git config user.name  "${{ inputs.git_name }}"
+          git config user.email "${{ inputs.git_email }}"
+          git add config/profile.md
+          git diff --cached --quiet && { echo "profile unchanged"; exit 0; }
+          if [ "${{ inputs.undo }}" = "true" ]; then
+            git commit -q -m "Undo the last Tune of the profile"
+          else
+            git commit -q -m "Tune the profile" -m "$SUMMARY"
+          fi
+          for i in 1 2 3; do
+            git fetch -q origin "${{ github.ref_name }}"
+            git rebase -q "origin/${{ github.ref_name }}" && git push -q origin "HEAD:${{ github.ref_name }}" && exit 0
+            git rebase --abort || true
+            sleep $((i * 15))
+          done
+          exit 1

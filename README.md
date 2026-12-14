@@ -51,7 +51,8 @@ jobs:
 `backfill.yml` (screen past months into the archive) and `evaluate.yml`
 (score a fixed case set against your profile, to test a rule change) are called
 the same way, as are `setup.yml` (draft a new feed's config from a paragraph) and
-`journals.yml` (add journals by name); their inputs are listed at the top of each
+`journals.yml` (add journals by name) and `tune.yml` (change the profile from
+feedback, checked by grading recent papers with both profiles); their inputs are listed at the top of each
 file. Every run writes `feed.xml`, an RSS feed of the papers listed in README.
 
 ## `config/sources.yaml`

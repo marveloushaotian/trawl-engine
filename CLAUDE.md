@@ -27,7 +27,9 @@ Haotian's feed and the first one.
                              Crossref and the NLM catalog resolve every journal, PubMed
                              checks the queries
     src/journals.py          journal name -> {ta, issn}; adds journals to a feed's sources.yaml
-    .github/workflows/       daily, backfill, evaluate, setup, journals — all workflow_call
+    src/tune.py              a profile change from the reader's feedback, kept only if grading
+                             recent listed and rejected papers shows it does not flood the list
+    .github/workflows/       daily, backfill, evaluate, setup, journals, tune — all workflow_call
 
 New feeds start from `marveloushaotian/trawl-feed-template`: placeholder config,
 caller workflows, and `GUIDE.md` (also its README until the first run renders the
