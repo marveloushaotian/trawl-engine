@@ -128,6 +128,9 @@ def render(items: list[dict], runs: list[dict], cfg: dict, now: datetime) -> Non
     repo = github_repo()
     if repo:
         branch = os.environ.get("GITHUB_REF_NAME") or "main"
+        if cfg.get("site"):
+            from webpage import site_url
+            out += [f"Read it as a web page, with search and the whole archive: {site_url(repo)}", ""]
         out += [f"Read it in a feed reader: `https://raw.githubusercontent.com/{repo}/{branch}/feed.xml`", ""]
     if (ROOT / "GUIDE.md").exists():
         out += ["How this feed works and how to change what it selects: [GUIDE.md](GUIDE.md).", ""]

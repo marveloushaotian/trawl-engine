@@ -18,6 +18,8 @@ Haotian's feed and the first one.
     src/backfill.py          screen one past calendar month: --month YYYY-MM
     src/archive.py           the per-month store, coverage, audit, and rendering
     src/render.py            README, its table rows, the optional Zotero mark, and feed.xml (RSS)
+    src/webpage.py           docs/: the feed's web page for GitHub Pages (`site: true`), rewritten
+                             with archive/ on every rebuild; web/index.html is the page itself
     src/evaluate.py          re-score a feed's eval/cases.tsv against any profile version
     src/months.py            expand "2025-11..2026-08" into a month list
     src/zotero.py            optional: read a local Zotero library for the "in Zotero"

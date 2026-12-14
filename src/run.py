@@ -219,12 +219,12 @@ def main() -> None:
     arch.add_picks([dict(p) for p in picked])
     arch.add_screened(audit_rows)
     arch.add_coverage(today.isoformat(), today.isoformat())
-    arch.rebuild(today)
 
     DATA.mkdir(exist_ok=True)
     ITEMS.write_text(json.dumps(items, ensure_ascii=False, indent=1))
     RUNS.write_text(json.dumps(runs, ensure_ascii=False, indent=1))
     SCREENED.write_text("".join(f"{k}\t{d}\n" for k, d in sorted(screened.items())))
+    arch.rebuild(today)
     render(items, runs, cfg, now)
     print(json.dumps(runs[-1], ensure_ascii=False))
 

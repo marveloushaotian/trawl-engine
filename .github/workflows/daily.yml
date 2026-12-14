@@ -101,7 +101,7 @@ jobs:
             git fetch -q origin "${{ github.ref_name }}"
             if git rebase -q "origin/${{ github.ref_name }}"; then
               python "$ENGINE/src/archive.py" --rebuild
-              git add archive/ README.md
+              git add archive/ README.md $([ -d docs ] && echo docs/)
               git diff --cached --quiet || git commit -q --amend --no-edit
               git push -q origin "HEAD:${{ github.ref_name }}" && exit 0
             fi

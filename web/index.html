@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>trawl</title>
+<style>
+:root {
+  --bg: #fbfbf9; --card: #ffffff; --fg: #1d1f21; --muted: #5f6368; --faint: #8a8f95;
+  --line: #e4e4df; --chip: #f0f0ec; --accent: #0b6e69; --accent-bg: #e3f2f0;
+  --high: #3d4f63; --high-bg: #e8edf2; --medium: #7a6a3a; --medium-bg: #f4efe1;
+  --focus: #0b6e69;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15171a; --card: #1c1f23; --fg: #e6e6e3; --muted: #a3a8ae; --faint: #7d838a;
+    --line: #2d3136; --chip: #262a2f; --accent: #5cc4bc; --accent-bg: #173634;
+    --high: #b4c4d6; --high-bg: #252e38; --medium: #d6c08a; --medium-bg: #332d1e;
+    --focus: #5cc4bc;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+        "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; }
+a { color: inherit; }
+.wrap { max-width: 860px; margin: 0 auto; padding: 0 20px 64px; }
+header { padding: 32px 0 8px; }
+h1 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 6px; }
+.desc { color: var(--muted); margin: 0 0 10px; }
+.links { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .9rem; color: var(--muted); }
+.links a { text-decoration: none; border-bottom: 1px solid var(--line); }
+.links a:hover { color: var(--fg); border-color: var(--fg); }
+nav { display: flex; gap: 4px; margin: 20px 0 0; border-bottom: 1px solid var(--line); }
+nav a { padding: 8px 14px; text-decoration: none; color: var(--muted); border-bottom: 2px solid transparent;
+  margin-bottom: -1px; font-weight: 500; }
+nav a.on { color: var(--fg); border-color: var(--accent); }
+.bar { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 12px 0;
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-bottom: 1px solid var(--line); }
+.bar input[type=search] { flex: 1 1 220px; min-width: 0; padding: 7px 10px; font: inherit; font-size: .95rem;
+  color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+.chip { font: inherit; font-size: .85rem; padding: 5px 11px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--card); color: var(--muted); }
+.chip.on { background: var(--chip); color: var(--fg); border-color: var(--faint); }
+#chips { display: inline-flex; gap: 6px; }
+.count { font-size: .85rem; color: var(--faint); margin-left: auto; }
+h2 { font-size: 1.05rem; margin: 28px 0 4px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+h2 .sub { font-size: .85rem; font-weight: 400; color: var(--faint); }
+.empty { color: var(--faint); font-size: .95rem; margin: 6px 0 0; }
+.paper { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px;
+  margin: 10px 0; outline: none; }
+.paper:focus { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+.paper.read { opacity: .55; }
+.paper.read:hover, .paper.read:focus { opacity: 1; }
+.top { display: flex; gap: 10px; align-items: baseline; }
+.grade { flex: none; font-size: .72rem; font-weight: 600; letter-spacing: .03em; text-transform: uppercase;
+  padding: 2px 7px; border-radius: 4px; position: relative; top: -1px; }
+.g-core .grade { color: var(--accent); background: var(--accent-bg); }
+.g-high .grade { color: var(--high); background: var(--high-bg); }
+.g-medium .grade { color: var(--medium); background: var(--medium-bg); }
+.title { font-weight: 600; font-size: 1.02rem; text-decoration: none; }
+.title:hover { text-decoration: underline; }
+.meta { color: var(--muted); font-size: .85rem; margin: 3px 0 8px; }
+.zot { color: var(--accent); font-weight: 500; }
+.txt { margin: 4px 0; font-size: .95rem; }
+.lbl { color: var(--faint); font-size: .78rem; text-transform: uppercase; letter-spacing: .03em; margin-right: 6px; }
+.acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.act { font: inherit; font-size: .8rem; padding: 3px 10px; border-radius: 5px; cursor: pointer; text-decoration: none;
+  border: 1px solid var(--line); background: transparent; color: var(--muted); }
+.act:hover { color: var(--fg); border-color: var(--faint); }
+table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: .92rem; }
+th { text-align: left; font-weight: 500; color: var(--faint); font-size: .8rem; padding: 6px 8px;
+  border-bottom: 1px solid var(--line); }
+td { padding: 7px 8px; border-bottom: 1px solid var(--line); }
+td.n { text-align: right; font-variant-numeric: tabular-nums; }
+th.n { text-align: right; }
+tr.month { cursor: pointer; }
+tr.month:hover td { background: var(--chip); }
+td a { text-decoration: none; font-weight: 500; }
+.barcell { width: 32%; }
+.minibar { height: 8px; border-radius: 4px; background: var(--accent); opacity: .55; min-width: 2px; }
+.partial { color: var(--medium); }
+.back { font-size: .9rem; color: var(--muted); text-decoration: none; display: inline-block; margin-top: 18px; }
+footer { margin-top: 40px; color: var(--faint); font-size: .8rem; }
+kbd { font: inherit; font-size: .75rem; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+.note { color: var(--muted); font-size: .9rem; margin: 14px 0 0; }
+@media (max-width: 560px) { .wrap { padding: 0 14px 48px; } h1 { font-size: 1.35rem; } .count { width: 100%; margin: 0; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="title">Loading…</h1>
+    <p class="desc" id="desc"></p>
+    <div class="links" id="links"></div>
+  </header>
+  <nav><a href="#recent" id="tab-recent">Recent</a><a href="#archive" id="tab-archive">Archive</a></nav>
+  <div class="bar" id="bar">
+    <input type="search" id="q" placeholder="Search titles, findings, authors, journals" aria-label="Search">
+    <span id="chips"></span>
+    <button class="chip" id="unread" type="button">Unread only</button>
+    <span class="count" id="count"></span>
+  </div>
+  <main id="main"></main>
+  <footer id="foot"></footer>
+</div>
+<script>
+"use strict";
+const S = { feed: null, view: "recent", month: null, q: "", grades: new Set(), unread: false,
+            read: new Set(), months: {}, all: null };
+const $ = (id) => document.getElementById(id);
+const GRADE = { core: "Core", high: "High", medium: "Medium" };
+
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false)
+    el.append(kid instanceof Node ? kid : String(kid));
+  return el;
+}
+
+function day(iso, opts) {
+  return new Date(iso + "T12:00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", ...opts });
+}
+function monthName(m) {
+  return m === "unknown" ? "Undated" : day(m + "-01", { month: "long", year: "numeric" });
+}
+
+const readKey = () => "trawl-read:" + (S.feed.repo || location.pathname);
+function loadRead() {
+  try { S.read = new Set(JSON.parse(localStorage.getItem(readKey()) || "[]")); } catch (e) { S.read = new Set(); }
+}
+function saveRead() {
+  try { localStorage.setItem(readKey(), JSON.stringify([...S.read].slice(-5000))); } catch (e) {}
+}
+
+function feedbackUrl(p, kind) {
+  const f = S.feed.forms, prefix = kind === "not_for_me" ? "Not for me" : "More like this";
+  const q = new URLSearchParams({ template: f[kind], title: prefix + ": " + p.title.slice(0, 80), paper: p.url });
+  return "https://github.com/" + S.feed.repo + "/issues/new?" + q.toString();
+}
+
+function matches(p) {
+  if (!S.grades.has(p.grade)) return false;
+  if (S.unread && S.read.has(p.url)) return false;
+  if (!S.q) return true;
+  const hay = [p.title, p.authors, p.source, p.takeaway, p.reason].join(" ").toLowerCase();
+  return S.q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+}
+
+function card(p) {
+  const [c1, c2] = S.feed.columns;
+  const meta = [p.first, p.source, p.date].filter(Boolean).join(" · ");
+  const el = h("article", { class: "paper g-" + p.grade + (S.read.has(p.url) ? " read" : ""), tabindex: "0" },
+    h("div", { class: "top" },
+      h("span", { class: "grade" }, GRADE[p.grade] || p.grade),
+      h("a", { class: "title", href: p.url, target: "_blank", rel: "noopener", onclick: () => markRead(p, el, true) },
+        p.title)),
+    h("div", { class: "meta" }, meta, p.zotero ? [" · ", h("span", { class: "zot" }, "in Zotero")] : null),
+    p.takeaway ? h("p", { class: "txt" }, h("span", { class: "lbl" }, c1), p.takeaway) : null,
+    p.reason ? h("p", { class: "txt" }, h("span", { class: "lbl" }, c2), p.reason) : null,
+    h("div", { class: "acts" },
+      h("button", { class: "act mark", type: "button", onclick: () => markRead(p, el) },
+        S.read.has(p.url) ? "Mark unread" : "Mark read"),
+      S.feed.forms ? h("a", { class: "act", href: feedbackUrl(p, "not_for_me"), target: "_blank", rel: "noopener",
+        title: "Tell the feed you did not want this paper" }, "👎 Not for me") : null,
+      S.feed.forms ? h("a", { class: "act", href: feedbackUrl(p, "more_like_this"), target: "_blank", rel: "noopener",
+        title: "Tell the feed you want more papers like this" }, "👍 More like this") : null));
+  el._paper = p;
+  return el;
+}
+
+function markRead(p, el, only) {
+  const was = S.read.has(p.url);
+  if (only && was) return;
+  was ? S.read.delete(p.url) : S.read.add(p.url);
+  saveRead();
+  el.classList.toggle("read", !was);
+  el.querySelector(".mark").textContent = was ? "Mark read" : "Mark unread";
+}
+
+function drawRecent(main) {
+  let shown = 0;
+  for (const d of S.feed.days) {
+    const ps = d.items.filter(matches);
+    if ((S.q || S.unread) && !ps.length) continue;
+    shown += ps.length;
+    const sub = [d.screened !== null ? "screened " + d.screened.toLocaleString("en") : null,
+                 d.items.length + " selected"].filter(Boolean).join(" · ");
+    main.append(h("h2", {}, day(d.date, { weekday: "long", day: "numeric", month: "long" }),
+                  h("span", { class: "sub" }, sub)));
+    if (!d.items.length) main.append(h("p", { class: "empty" }, "Nothing passed the screen this day."));
+    else if (!ps.length) main.append(h("p", { class: "empty" }, "Hidden by the filters above."));
+    ps.forEach((p) => main.append(card(p)));
+  }
+  if (!S.feed.days.length) main.append(h("p", { class: "note" }, "No runs yet."));
+  if (S.q && S.feed.months.length)
+    main.append(h("p", { class: "note" }, h("a", { href: "#archive", onclick: () => { S.view = "archive"; } },
+      "Search the whole archive for “" + S.q + "” →")));
+  return shown;
+}
+
+function drawMonths(main) {
+  const max = Math.max(1, ...S.feed.months.map((m) => m.selected));
+  const rows = S.feed.months.map((m) => h("tr", { class: "month", onclick: () => { location.hash = "#archive/" + m.month; } },
+    h("td", {}, h("a", { href: "#archive/" + m.month }, monthName(m.month))),
+    h("td", { class: "n" }, m.selected),
+    h("td", { class: "barcell" }, h("div", { class: "minibar", style: "width:" + (100 * m.selected / max).toFixed(1) + "%" })),
+    h("td", { class: "n" }, m.core),
+    h("td", { class: "n" }, m.screened.toLocaleString("en")),
+    h("td", { class: m.status === "partial" ? "partial" : "" }, m.status)));
+  main.append(h("p", { class: "note" }, "Every selected paper, by publication month. Search above looks through all of them."),
+    h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Month"), h("th", { class: "n" }, "Selected"), h("th", {}),
+      h("th", { class: "n" }, "Core"), h("th", { class: "n" }, "Screened"), h("th", {}, "Coverage"))),
+      h("tbody", {}, rows)));
+  return S.feed.months.reduce((a, m) => a + m.selected, 0);
+}
+
+async function loadMonth(m) {
+  if (!S.months[m]) S.months[m] = await fetch("data/months/" + m + ".json").then((r) => r.json());
+  return S.months[m];
+}
+
+function drawPapersByDate(main, ps) {
+  let last = null;
+  for (const p of ps) {
+    const d = p.date || "undated";
+    if (d !== last) { main.append(h("h2", {}, d === "undated" ? "Undated" : day(d, { day: "numeric", month: "long", year: "numeric" }))); last = d; }
+    main.append(card(p));
+  }
+}
+
+async function drawMonth(main, m) {
+  const info = S.feed.months.find((x) => x.month === m);
+  main.append(h("a", { class: "back", href: "#archive" }, "← All months"));
+  main.append(h("h2", {}, monthName(m), info ? h("span", { class: "sub" },
+    info.selected + " selected of " + info.screened.toLocaleString("en") + " screened" +
+    (info.status === "partial" ? " · partly screened" : "")) : null));
+  const ps = (await loadMonth(m)).filter(matches);
+  if (!ps.length) main.append(h("p", { class: "empty" }, "No papers match the filters above."));
+  drawPapersByDate(main, ps);
+  return ps.length;
+}
+
+async function drawSearchAll(main) {
+  if (!S.all) {
+    main.append(h("p", { class: "note" }, "Loading " + S.feed.months.length + " months…"));
+    const lists = await Promise.all(S.feed.months.map((m) => loadMonth(m.month)));
+    S.all = lists.flat().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    main.replaceChildren();
+  }
+  const ps = S.all.filter(matches);
+  main.append(h("p", { class: "note" }, ps.length + " papers in the archive match “" + S.q + "”."));
+  drawPapersByDate(main, ps.slice(0, 300));
+  if (ps.length > 300) main.append(h("p", { class: "note" }, "Showing the newest 300; narrow the search to see the rest."));
+  return ps.length;
+}
+
+let drawing = 0;
+async function draw() {
+  const me = ++drawing, main = h("main", { id: "main" });
+  $("tab-recent").classList.toggle("on", S.view === "recent");
+  $("tab-archive").classList.toggle("on", S.view === "archive");
+  let n;
+  if (S.view === "recent") n = drawRecent(main);
+  else if (S.month) n = await drawMonth(main, S.month);
+  else if (S.q) n = await drawSearchAll(main);
+  else n = drawMonths(main);
+  if (me !== drawing) return;
+  $("main").replaceWith(main);
+  $("count").textContent = S.view === "archive" && !S.month && !S.q ? n + " papers in all" : n + (n === 1 ? " paper" : " papers");
+}
+
+function route() {
+  const [v, m] = location.hash.replace(/^#/, "").split("/");
+  S.view = v === "archive" ? "archive" : "recent";
+  S.month = S.view === "archive" && m ? m : null;
+  draw();
+}
+
+function setup() {
+  const f = S.feed;
+  document.title = f.title;
+  $("title").textContent = f.title;
+  $("desc").textContent = f.description;
+  const updated = f.updated ? new Date(f.updated) : null;
+  const links = [];
+  if (updated) links.push(h("span", {}, "Updated " + updated.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })));
+  if (f.rss) links.push(h("a", { href: f.rss, title: "Paste this address into a feed reader" }, "RSS"));
+  if (f.forms) links.push(h("a", { href: "https://github.com/" + f.repo + "/issues/new/choose" }, "Change what it selects"));
+  if (f.guide) links.push(h("a", { href: f.guide }, "How it works"));
+  if (f.repo) links.push(h("a", { href: "https://github.com/" + f.repo }, "GitHub"));
+  $("links").replaceChildren(...links);
+  S.grades = new Set(f.grades);
+  $("chips").replaceChildren(...f.grades.map((g) => h("button", { class: "chip on", type: "button",
+    onclick: (e) => { S.grades.has(g) ? S.grades.delete(g) : S.grades.add(g); e.target.classList.toggle("on"); draw(); } },
+    GRADE[g] || g)));
+  $("unread").onclick = (e) => { S.unread = !S.unread; e.target.classList.toggle("on", S.unread); draw(); };
+  let t;
+  $("q").oninput = (e) => { clearTimeout(t); t = setTimeout(() => { S.q = e.target.value.trim(); draw(); }, 200); };
+  $("foot").replaceChildren("Keys: ", h("kbd", {}, "j"), " / ", h("kbd", {}, "k"), " next and previous paper, ",
+    h("kbd", {}, "o"), " open it, ", h("kbd", {}, "x"), " mark it read, ", h("kbd", {}, "/"), " search. ",
+    "Read marks are kept in this browser only.");
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+  if (e.key === "/" && !typing) { e.preventDefault(); $("q").focus(); return; }
+  if (typing) { if (e.key === "Escape") document.activeElement.blur(); return; }
+  const cards = [...document.querySelectorAll(".paper")];
+  if (!cards.length) return;
+  const i = cards.indexOf(document.activeElement);
+  if (e.key === "j" || e.key === "k") {
+    const next = cards[Math.max(0, Math.min(cards.length - 1, i < 0 ? 0 : i + (e.key === "j" ? 1 : -1)))];
+    next.focus(); next.scrollIntoView({ block: "center", behavior: "smooth" });
+  } else if (i >= 0 && (e.key === "o" || e.key === "Enter")) {
+    window.open(cards[i]._paper.url, "_blank", "noopener"); markRead(cards[i]._paper, cards[i], true);
+  } else if (i >= 0 && e.key === "x") {
+    markRead(cards[i]._paper, cards[i]);
+  }
+});
+
+fetch("data/feed.json", { cache: "no-cache" }).then((r) => r.json()).then((f) => {
+  S.feed = f; loadRead(); setup(); window.addEventListener("hashchange", route); route();
+}).catch(() => { $("title").textContent = "This feed's data could not be loaded."; });
+</script>
+</body>
+</html>

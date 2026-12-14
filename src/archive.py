@@ -232,6 +232,8 @@ def rebuild(today: date | None = None) -> list[str]:
            "this is the permanent record.", "",
            "| Month | Screened | Selected | Core | Coverage |", "|---|---|---|---|---|"] + rows + [""]
     (ADIR / "README.md").write_text("\n".join(idx))
+    import webpage
+    webpage.write(today)
     return written
 
 

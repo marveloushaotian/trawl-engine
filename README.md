@@ -54,7 +54,9 @@ the same way, as are `setup.yml` (draft a new feed's config from a paragraph) an
 `journals.yml` (add journals by name) `tune.yml` (change the profile from
 feedback, checked by grading recent papers with both profiles) and `issue.yml`
 (the same actions from issue forms, answered in the issue; see `trawl-feed-template`); their inputs are listed at the top of each
-file. Every run writes `feed.xml`, an RSS feed of the papers listed in README.
+file. Every run writes `feed.xml`, an RSS feed of the papers listed in README. With
+`site: true` in `config/sources.yaml` it also writes `docs/`, a web page with the recent
+days and the whole archive, for GitHub Pages (Deploy from a branch, `main`, `/docs`).
 
 ## `config/sources.yaml`
 

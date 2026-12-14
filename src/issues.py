@@ -162,6 +162,13 @@ def do_setup(n: str, f: dict[str, str]) -> None:
         set_output("first_run", "true")
         report += ("\nA first screen of the last seven days is running now; the list appears on the "
                    "repository's front page in about ten minutes.\n")
+        repo = os.environ.get("GITHUB_REPOSITORY", "")
+        if repo:
+            from webpage import site_url
+            report += (f"\n**To read it as a web page**, turn on GitHub Pages once: "
+                       f"[Settings > Pages](https://github.com/{repo}/settings/pages), *Deploy from a branch*, "
+                       f"branch `main`, folder `/docs`, Save. The page is then at {site_url(repo)} "
+                       "(after the first screen is done). Anyone with that address can read it.\n")
     comment(n, report)
     if rc == 0:
         close(n)
@@ -250,7 +257,7 @@ def do_settings(n: str, f: dict[str, str]) -> None:
                                "--timezone", field(f, "timezone"), "--title", field(f, "feed title"))
     if rc == 0:
         render_again()
-        commit_push(["config/sources.yaml", "README.md", "feed.xml", "archive"], "Change the feed's settings")
+        commit_push(["config/sources.yaml", "README.md", "feed.xml", "archive", "docs"], "Change the feed's settings")
     comment(n, report)
     close(n)
 
