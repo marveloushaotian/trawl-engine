@@ -180,8 +180,11 @@ def rebuild(today: date | None = None) -> list[str]:
     """Rewrite every month file and the index from picks.json."""
     from render import ZOTERO, in_zotero, table_head, table_rows
 
-    today = today or date.today()
     cfg = load_cfg()
+    if today is None:                      # the feed's own date: a run just after midnight in Helsinki is still yesterday in UTC
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        today = datetime.now(ZoneInfo(cfg["feed"]["timezone"])).date()
     fd = cfg["feed"]
     shown = shown_grades(cfg)
     head = table_head(fd["language"])

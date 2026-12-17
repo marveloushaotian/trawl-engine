@@ -66,8 +66,8 @@ def write(today: date | None = None) -> bool:
     items = json.loads((data / "items.json").read_text()) if (data / "items.json").exists() else []
     runs = json.loads((data / "runs.json").read_text()) if (data / "runs.json").exists() else []
     run_by_day = {r["date"]: r for r in runs}
-    if today is None:
-        today = date.fromisoformat(runs[-1]["date"]) if runs else date.today()
+    last_run = date.fromisoformat(runs[-1]["date"]) if runs else None
+    today = max([d for d in (today, last_run) if d], default=date.today())
 
     days = []
     for i in range(cfg["keep_days"]):
